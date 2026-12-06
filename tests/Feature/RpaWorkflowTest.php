@@ -17,7 +17,7 @@ class RpaWorkflowTest extends TestCase
         $loginResponse->assertSee('build/assets/app-', false);
         $loginResponse->assertSee('sweetalert2', false);
 
-        $this->get('/register')->assertStatus(200);
+        $this->get('/register')->assertStatus(404);
     }
 
     public function test_spa_navigation_and_all_14_rpa_modules(): void
