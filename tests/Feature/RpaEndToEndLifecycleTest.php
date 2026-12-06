@@ -1,0 +1,205 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Customer;
+use App\Models\LiveBirdPurchase;
+use App\Models\Product;
+use App\Models\SalesOrder;
+use App\Models\Stock;
+use App\Models\StorageLocation;
+use App\Models\Supplier;
+use App\Models\User;
+use Tests\TestCase;
+
+class RpaEndToEndLifecycleTest extends TestCase
+{
+    public function test_complete_end_to_end_rpa_lifecycle_without_bugs(): void
+    {
+        $user = User::where('email', 'admin@rpa.test')->firstOrFail();
+        $supplier = Supplier::firstOrFail();
+        $customer = Customer::firstOrFail();
+        $product = Product::firstOrFail();
+        $location = StorageLocation::firstOrFail();
+
+        // 1. Pembelian Ayam Hidup
+        $batchCode = 'RPA-E2E-' . now()->format('His');
+        $this->actingAs($user)->postJson('/pembelian', [
+            'batch_code' => $batchCode,
+            'purchase_date' => now()->toDateString(),
+            'supplier_id' => $supplier->id,
+            'bird_count' => 100,
+            'total_weight_kg' => 200,
+            'price_per_kg' => 22000,
+            'chicken_condition' => 'sehat',
+            'doa_count' => 0,
+        ])->assertStatus(200)->assertJson(['status' => 'ok']);
+
+        $purchase = LiveBirdPurchase::where('batch_code', $batchCode)->firstOrFail();
+        $this->assertEquals('diterima', $purchase->status);
+        $this->assertEquals(4400000, (float) $purchase->total_cost);
+
+        // 2a. Penerimaan Ayam — Decision Gate "Data Valid? = Tidak (afkir)" -> must NOT advance
+        $this->actingAs($user)->postJson('/penimbangan-pemeriksaan', [
+            'live_bird_purchase_id' => $purchase->id,
+            'inspected_at' => now()->format('Y-m-d H:i:s'),
+            'reweighed_kg' => 195,
+            'healthy_bird_count' => 0,
+            'rejected_bird_count' => 100,
+            'health_status' => 'afkir',
+            'inspector_name' => 'drh. Tester',
+        ])->assertStatus(200);
+
+        $purchase->refresh();
+        $this->assertEquals('diterima', $purchase->status);
+
+        // 2b. Edit Pemeriksaan -> "Data Valid? = Ya (layak)" -> advances to diperiksa
+        $inspection = $purchase->weighingInspection()->firstOrFail();
+        $this->actingAs($user)->putJson("/penimbangan-pemeriksaan/{$inspection->id}", [
+            'inspected_at' => now()->format('Y-m-d H:i:s'),
+            'reweighed_kg' => 196,
+            'healthy_bird_count' => 100,
+            'rejected_bird_count' => 0,
+            'health_status' => 'layak',
+            'inspector_name' => 'drh. Tester',
+        ])->assertStatus(200);
+
+        $purchase->refresh();
+        $this->assertEquals('diperiksa', $purchase->status);
+
+        // 3. Proses Pemotongan
+        $this->actingAs($user)->postJson('/pemotongan', [
+            'live_bird_purchase_id' => $purchase->id,
+            'slaughter_date' => now()->format('Y-m-d H:i:s'),
+            'slaughtered_count' => 100,
+            'failed_count' => 0,
+            'slaughterer_name' => 'Juleha Test',
+            'halal_verified' => 1,
+            'estimated_yield_kg' => 150,
+        ])->assertStatus(200);
+
+        $purchase->refresh();
+        $this->assertEquals('dipotong', $purchase->status);
+
+        // 4. Pembersihan & Pengolahan
+        $this->actingAs($user)->postJson('/pembersihan-pengolahan', [
+            'live_bird_purchase_id' => $purchase->id,
+            'processed_at' => now()->format('Y-m-d H:i:s'),
+            'feather_plucking_done' => 1,
+            'evisceration_done' => 1,
+            'washing_done' => 1,
+            'cutting_separation_done' => 1,
+            'water_temp_c' => 58.5,
+            'hygiene_grade' => 'A',
+            'operator_name' => 'Tim Test',
+        ])->assertStatus(200);
+
+        $purchase->refresh();
+        $this->assertEquals('diolah', $purchase->status);
+
+        // 5 -> 6. Penimbangan Hasil Produksi -> Auto Update Stok Gudang
+        $stockBefore = (float) (Stock::where('product_id', $product->id)
+            ->where('storage_location_id', $location->id)
+            ->value('quantity_kg') ?? 0);
+
+        $this->actingAs($user)->postJson('/penimbangan-produksi', [
+            'live_bird_purchase_id' => $purchase->id,
+            'weighed_at' => now()->format('Y-m-d H:i:s'),
+            'storage_location_id' => $location->id,
+            'weighed_by' => 'Petugas Test',
+            'outputs' => [
+                [
+                    'product_id' => $product->id,
+                    'storage_location_id' => $location->id,
+                    'weight_kg' => 150,
+                ],
+            ],
+        ])->assertStatus(200);
+
+        $purchase->refresh();
+        $this->assertEquals('selesai_produksi', $purchase->status);
+
+        $stockAfterProd = (float) Stock::where('product_id', $product->id)
+            ->where('storage_location_id', $location->id)
+            ->value('quantity_kg');
+        $this->assertEquals(round($stockBefore + 150, 2), round($stockAfterProd, 2));
+
+        // 7. Penjualan & Pengiriman (DP -> Kasir Pelunasan -> Surat Jalan PDF)
+        $orderNo = 'SO-E2E-' . now()->format('His');
+        $this->actingAs($user)->postJson('/penjualan-pengiriman', [
+            'order_number' => $orderNo,
+            'order_date' => now()->toDateString(),
+            'customer_id' => $customer->id,
+            'discount' => 0,
+            'payment_status' => 'dp',
+            'paid_amount' => 400000,
+            'payment_method' => 'transfer',
+            'driver_name' => 'Supir E2E',
+            'vehicle_number' => 'B 7777 RPA',
+            'delivery_date' => now()->toDateString(),
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'storage_location_id' => $location->id,
+                    'weight_kg' => 25,
+                    'price_per_kg' => 36000,
+                ],
+            ],
+        ])->assertStatus(200);
+
+        $order = SalesOrder::where('order_number', $orderNo)->firstOrFail();
+        $this->assertEquals(900000, (float) $order->total_amount);
+        $this->assertEquals(500000, (float) $order->remaining_amount);
+
+        // Stock deducted accurately
+        $stockAfterSale = (float) Stock::where('product_id', $product->id)
+            ->where('storage_location_id', $location->id)
+            ->value('quantity_kg');
+        $this->assertEquals(round($stockAfterProd - 25, 2), round($stockAfterSale, 2));
+
+        // Kasir: pelunasan sisa Rp 500.000
+        $this->actingAs($user)->postJson('/kasir/pembayaran', [
+            'sales_order_id' => $order->id,
+            'payment_date' => now()->toDateString(),
+            'amount' => 500000,
+            'method' => 'tunai',
+            'notes' => 'Pelunasan E2E',
+        ])->assertStatus(200);
+
+        $order->refresh();
+        $this->assertEquals('lunas', $order->payment_status);
+        $this->assertEquals(0, (float) $order->remaining_amount);
+
+        // Pengiriman: update status & PDF Surat Jalan
+        $delivery = $order->delivery()->firstOrFail();
+        $this->actingAs($user)->putJson("/pengiriman/{$delivery->id}", [
+            'delivery_date' => now()->toDateString(),
+            'driver_name' => 'Supir E2E',
+            'vehicle_number' => 'B 7777 RPA',
+            'status' => 'diterima',
+        ])->assertStatus(200);
+
+        $this->actingAs($user)->get("/pdf/surat-jalan/{$order->id}")
+            ->assertStatus(200)
+            ->assertHeader('content-type', 'application/pdf');
+
+        // Pengaturan: Update Nama Aplikasi
+        $this->actingAs($user)->putJson('/pengaturan/aplikasi', [
+            'app_name' => 'RPA Test Verify',
+            'app_tagline' => 'Halal & Higienis',
+            'company_phone' => '021-123456',
+            'company_address' => 'Bekasi',
+        ])->assertStatus(200)->assertJsonPath('settings.app_name', 'RPA Test Verify');
+
+        // Yajra Search test (ensure no SQL errors on searchable relationship columns)
+        $this->actingAs($user)
+            ->getJson('/dt/stocks?draw=1&start=0&length=10&search[value]=Karkas')
+            ->assertStatus(200);
+        $this->actingAs($user)
+            ->getJson('/dt/sales?draw=1&start=0&length=10&search[value]=' . $orderNo)
+            ->assertStatus(200);
+        $this->actingAs($user)
+            ->getJson('/dt/report-sales?draw=1&start=0&length=10&start_date=' . now()->startOfMonth()->toDateString() . '&end_date=' . now()->toDateString())
+            ->assertStatus(200);
+    }
+}

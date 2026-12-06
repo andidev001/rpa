@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\LiveBirdPurchase;
+use App\Models\Product;
+use App\Models\ProductionOutput;
+use App\Models\ProductionWeighing;
+use App\Models\Stock;
+use App\Models\StockMovement;
+use App\Models\StorageLocation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class ProductionWeighingController extends Controller
+{
+    public function index()
+    {
+        $weighings = ProductionWeighing::with(['purchase.supplier', 'outputs.product', 'storageLocation'])
+            ->latest('weighed_at')
+            ->get();
+
+        $pendingBatches = LiveBirdPurchase::with(['supplier', 'weighingInspection', 'cleaningProcessing'])
+            ->where('status', 'diolah')
+            ->orderBy('purchase_date')
+            ->get();
+
+        $products = Product::orderBy('id')->get();
+        $locations = StorageLocation::orderBy('name')->get();
+
+        return view('stages.production_weighings.index', compact('weighings', 'pendingBatches', 'products', 'locations'));
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'live_bird_purchase_id' => 'required|exists:live_bird_purchases,id|unique:production_weighings,live_bird_purchase_id',
+            'weighed_at' => 'required|date',
+            'storage_location_id' => 'required|exists:storage_locations,id',
+            'weighed_by' => 'required|string|max:100',
+            'notes' => 'nullable|string',
+            'outputs' => 'required|array|min:1',
+            'outputs.*.product_id' => 'required|exists:products,id',
+            'outputs.*.storage_location_id' => 'nullable|exists:storage_locations,id',
+            'outputs.*.weight_kg' => 'nullable|numeric|min:0',
+        ]);
+
+        $validOutputs = collect($validated['outputs'])->filter(fn ($row) => isset($row['weight_kg']) && (float) $row['weight_kg'] > 0);
+
+        if ($validOutputs->isEmpty()) {
+            return back()->withInput()->withErrors(['outputs' => 'Masukkan minimal satu berat hasil produksi lebih dari 0 kg.']);
+        }
+
+        DB::transaction(function () use ($validated, $validOutputs) {
+            $purchase = LiveBirdPurchase::with('weighingInspection')->findOrFail($validated['live_bird_purchase_id']);
+            $baseWeight = (float) ($purchase->weighingInspection->reweighed_kg ?? $purchase->total_weight_kg);
+            $totalOutputKg = round($validOutputs->sum(fn ($r) => (float) $r['weight_kg']), 2);
+            $yieldPercent = $baseWeight > 0 ? round(($totalOutputKg / $baseWeight) * 100, 2) : 0;
+            $wasteWeightKg = max(0, round($baseWeight - $totalOutputKg, 2));
+
+            $weighing = ProductionWeighing::create([
+                'live_bird_purchase_id' => $purchase->id,
+                'weighed_at' => $validated['weighed_at'],
+                'total_output_kg' => $totalOutputKg,
+                'yield_percent' => $yieldPercent,
+                'waste_weight_kg' => $wasteWeightKg,
+                'storage_location_id' => $validated['storage_location_id'],
+                'weighed_by' => $validated['weighed_by'],
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            foreach ($validOutputs as $row) {
+                $locId = $row['storage_location_id'] ?: $validated['storage_location_id'];
+                $qty = (float) $row['weight_kg'];
+
+                ProductionOutput::create([
+                    'production_weighing_id' => $weighing->id,
+                    'product_id' => $row['product_id'],
+                    'storage_location_id' => $locId,
+                    'weight_kg' => $qty,
+                ]);
+
+                // Tahap 6: Stok otomatis bertambah berdasarkan hasil produksi
+                $stock = Stock::firstOrCreate(
+                    ['product_id' => $row['product_id'], 'storage_location_id' => $locId],
+                    ['quantity_kg' => 0, 'min_stock_kg' => 25]
+                );
+                $stock->increment('quantity_kg', $qty);
+
+                StockMovement::create([
+                    'product_id' => $row['product_id'],
+                    'storage_location_id' => $locId,
+                    'type' => 'masuk',
+                    'quantity_kg' => $qty,
+                    'reference_type' => 'ProductionWeighing',
+                    'reference_id' => $weighing->id,
+                    'notes' => 'Otomatis dari produksi batch ' . $purchase->batch_code,
+                    'moved_at' => $validated['weighed_at'],
+                ]);
+            }
+
+            $purchase->update(['status' => 'selesai_produksi']);
+        });
+
+        return $this->respondOk($request, 'Penimbangan hasil produksi berhasil disimpan dan stok gudang telah diperbarui otomatis.', 'production-weighings.index');
+    }
+
+    public function update(Request $request, ProductionWeighing $weighing)
+    {
+        $validated = $request->validate([
+            'weighed_at' => 'required|date',
+            'weighed_by' => 'required|string|max:100',
+            'notes' => 'nullable|string',
+        ]);
+
+        $weighing->update($validated);
+
+        return $this->respondOk($request, 'Data hasil produksi berhasil diperbarui.');
+    }
+
+    public function destroy(Request $request, ProductionWeighing $weighing)
+    {
+        DB::transaction(function () use ($weighing) {
+            $weighing->load('outputs', 'purchase');
+            foreach ($weighing->outputs as $out) {
+                $stock = Stock::where('product_id', $out->product_id)
+                    ->where('storage_location_id', $out->storage_location_id)
+                    ->first();
+                if ($stock) {
+                    $stock->decrement('quantity_kg', min((float) $stock->quantity_kg, (float) $out->weight_kg));
+                }
+            }
+            $purchase = $weighing->purchase;
+            $weighing->delete();
+            if ($purchase) {
+                $purchase->update(['status' => 'diolah']);
+            }
+        });
+
+        return $this->respondOk($request, 'Data hasil produksi dihapus dan stok telah disesuaikan kembali.');
+    }
+}
