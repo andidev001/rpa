@@ -5,10 +5,14 @@
 @section('page_subtitle', 'Ringkasan performa produksi, stok gudang, penjualan, dan keuangan Rumah Potong Ayam')
 
 @section('content')
+@php
+    $dashRole = strtolower(auth()->user()->role ?? 'operator');
+    $dashCan = fn (array $roles) => $dashRole === 'admin' || in_array($dashRole, $roles, true);
+@endphp
 <!-- Welcome & Quick Overview Strip -->
 <div class="card-soft px-5 py-4 bg-gradient-to-r from-white via-[#F6FAFE] to-[#F3FBF7] flex flex-wrap items-center justify-between gap-4">
     <div>
-        <p class="text-[11px] font-medium text-slate-400">{{ now()->translatedFormat('l, d F Y') }} · {{ auth()->user()->name ?? 'Admin' }}</p>
+        <p class="text-[11px] font-medium text-slate-400">{{ now()->translatedFormat('l, d F Y') }} · {{ auth()->user()->name ?? 'Admin' }} ({{ strtoupper($dashRole) }})</p>
         <h2 class="text-sm font-bold text-slate-800 mt-0.5">
             Selamat datang di {{ $appSettings['app_name'] ?? 'RPA Nusantara' }}
         </h2>
@@ -25,9 +29,13 @@
             </svg>
             <span>Panduan PDF</span>
         </button>
-        <a href="{{ route('purchases.index') }}" data-spa class="btn-soft-sky">+ Pembelian Ayam</a>
-        <a href="{{ route('sales.index') }}" data-spa class="btn-soft-emerald">+ Transaksi Penjualan</a>
-        <a href="{{ route('reports.bulanan') }}" data-spa class="btn-primary">Laporan Bulanan</a>
+        @if($dashCan(['admin', 'operator']))
+            <a href="{{ route('purchases.index') }}" data-spa class="btn-soft-sky">+ Pembelian Ayam</a>
+        @endif
+        @if($dashCan(['admin', 'kasir']))
+            <a href="{{ route('sales.index') }}" data-spa class="btn-soft-emerald">+ Transaksi Penjualan</a>
+            <a href="{{ route('reports.bulanan') }}" data-spa class="btn-primary">Laporan Bulanan</a>
+        @endif
     </div>
 </div>
 

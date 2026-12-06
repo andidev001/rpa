@@ -106,6 +106,28 @@ class RpaWorkflowTest extends TestCase
             ->assertHeader('content-type', 'application/pdf');
     }
 
+    public function test_role_based_menu_and_route_restrictions(): void
+    {
+        $operator = User::where('email', 'operator@rpa.test')->first();
+        $kasir = User::where('email', 'kasir@rpa.test')->first();
+
+        if ($operator) {
+            $this->actingAs($operator)->get('/pembelian')->assertStatus(200);
+            $this->actingAs($operator)->getJson('/pengaturan/aplikasi')->assertStatus(403);
+            $this->actingAs($operator)->getJson('/penjualan-pengiriman')->assertStatus(403);
+            // Sidebar should hide Pengaturan for operator
+            $this->actingAs($operator)->get('/')->assertDontSee('id="settings-submenu"', false);
+        }
+
+        if ($kasir) {
+            $this->actingAs($kasir)->get('/penjualan-pengiriman')->assertStatus(200);
+            $this->actingAs($kasir)->get('/kasir')->assertStatus(200);
+            $this->actingAs($kasir)->getJson('/pembelian')->assertStatus(403);
+            $this->actingAs($kasir)->getJson('/pengaturan/aplikasi')->assertStatus(403);
+            $this->actingAs($kasir)->get('/')->assertDontSee('id="settings-submenu"', false);
+        }
+    }
+
     public function test_all_16_yajra_server_side_endpoints_and_ajax_modal_submit(): void
     {
         $user = User::where('email', 'admin@rpa.test')->firstOrFail();
