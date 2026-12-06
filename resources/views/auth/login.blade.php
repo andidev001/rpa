@@ -51,14 +51,14 @@
                 @csrf
                 <div>
                     <label for="email" class="label-soft">Alamat Email</label>
-                    <input type="email" id="email" name="email" value="{{ old('email', 'admin@rpa.test') }}" required autofocus
-                           placeholder="admin@rpa.test" class="input-soft">
+                    <input type="email" id="email" name="email" value="{{ old('email') }}" required autofocus
+                           placeholder="nama@email.com" class="input-soft">
                 </div>
 
                 <div>
                     <label for="password" class="label-soft">Password</label>
                     <div class="relative">
-                        <input type="password" id="password" name="password" value="password" required
+                        <input type="password" id="password" name="password" required
                                placeholder="••••••••" class="input-soft pr-10">
                         <button type="button" onclick="togglePasswordVisibility('password', this)"
                                 title="Tampilkan / Sembunyikan Password"
@@ -86,17 +86,6 @@
                     Masuk ke Dashboard
                 </button>
             </form>
-
-            <!-- Demo Credentials Helper -->
-            <div class="mt-6 pt-5 border-t border-slate-100">
-                <div class="rounded-xl bg-[#EFF5FC] border border-sky-100 px-3.5 py-3 text-xs">
-                    <p class="font-semibold text-sky-800 mb-1">Akun Demo Siap Pakai:</p>
-                    <div class="flex items-center justify-between text-slate-600">
-                        <span>Email: <code class="font-mono font-semibold text-slate-800">admin@rpa.test</code></span>
-                        <span>Pass: <code class="font-mono font-semibold text-slate-800">password</code></span>
-                    </div>
-                </div>
-            </div>
         </div>
 
         <p class="text-center text-[11px] text-slate-400">
