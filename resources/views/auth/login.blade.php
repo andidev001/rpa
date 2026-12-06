@@ -82,7 +82,7 @@
                 </div>
 
                 <button type="submit" class="btn-primary w-full py-3">
-                    Masuk ke Dashboard
+                    Masuk
                 </button>
             </form>
         </div>
