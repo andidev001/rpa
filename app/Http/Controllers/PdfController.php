@@ -18,11 +18,20 @@ class PdfController extends Controller
         $settings = AppSetting::getAll();
         $logoBase64 = null;
 
-        if (!empty($settings['app_logo']) && file_exists(public_path($settings['app_logo']))) {
-            $path = public_path($settings['app_logo']);
-            $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-            $mime = $ext === 'jpg' ? 'jpeg' : $ext;
-            $logoBase64 = 'data:image/' . $mime . ';base64,' . base64_encode(file_get_contents($path));
+        if (!empty($settings['app_logo'])) {
+            $logoPath = $settings['app_logo'];
+            $path = null;
+            if (str_starts_with($logoPath, 'storage/') && file_exists(storage_path('app/public/' . substr($logoPath, 8)))) {
+                $path = storage_path('app/public/' . substr($logoPath, 8));
+            } elseif (file_exists(public_path($logoPath))) {
+                $path = public_path($logoPath);
+            }
+
+            if ($path) {
+                $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+                $mime = $ext === 'jpg' ? 'jpeg' : $ext;
+                $logoBase64 = 'data:image/' . $mime . ';base64,' . base64_encode(file_get_contents($path));
+            }
         }
 
         return [

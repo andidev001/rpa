@@ -8,6 +8,7 @@ use App\Models\StorageLocation;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class SettingsController extends Controller
 {
@@ -56,25 +57,42 @@ class SettingsController extends Controller
         $currentLogo = AppSetting::getValue('app_logo');
 
         if ($request->boolean('remove_logo')) {
-            if ($currentLogo && file_exists(public_path($currentLogo))) {
-                @unlink(public_path($currentLogo));
+            if ($currentLogo) {
+                if (str_starts_with($currentLogo, 'storage/')) {
+                    Storage::disk('public')->delete(substr($currentLogo, 8));
+                } elseif (file_exists(public_path($currentLogo))) {
+                    @unlink(public_path($currentLogo));
+                }
             }
             AppSetting::setValue('app_logo', null);
             $currentLogo = null;
         }
 
         if ($request->hasFile('app_logo')) {
-            $dir = public_path('uploads/logo');
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
+            if ($currentLogo) {
+                if (str_starts_with($currentLogo, 'storage/')) {
+                    Storage::disk('public')->delete(substr($currentLogo, 8));
+                } elseif (file_exists(public_path($currentLogo))) {
+                    @unlink(public_path($currentLogo));
+                }
             }
-            if ($currentLogo && file_exists(public_path($currentLogo))) {
-                @unlink(public_path($currentLogo));
-            }
+
             $file = $request->file('app_logo');
             $filename = 'logo_' . time() . '.' . $file->getClientOriginalExtension();
-            $file->move($dir, $filename);
-            $currentLogo = 'uploads/logo/' . $filename;
+
+            // Utamakan disk 'public' (storage/app/public/logo -> via php artisan storage:link) agar selalu writable di aaPanel/Linux
+            $stored = Storage::disk('public')->putFileAs('logo', $file, $filename);
+            if ($stored) {
+                $currentLogo = 'storage/' . $stored;
+            } else {
+                $dir = public_path('uploads/logo');
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0755, true);
+                }
+                $file->move($dir, $filename);
+                $currentLogo = 'uploads/logo/' . $filename;
+            }
+
             AppSetting::setValue('app_logo', $currentLogo);
         }
 
