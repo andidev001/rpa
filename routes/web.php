@@ -16,6 +16,7 @@ use App\Http\Controllers\PeriodicReportController;
 use App\Http\Controllers\ProductionWeighingController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SalesOrderController;
+use App\Http\Controllers\SalesReturnController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SlaughterProcessController;
 use App\Http\Controllers\StockController;
@@ -114,12 +115,16 @@ Route::middleware('auth')->group(function () {
         Route::put('/pelanggan/{customer}', [CustomerController::class, 'update'])->name('customers.update');
         Route::delete('/pelanggan/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
 
-        // 9. Penjualan
+        // 9. Penjualan & Retur Penjualan
         Route::get('/penjualan-pengiriman', [SalesOrderController::class, 'index'])->name('sales.index');
         Route::post('/penjualan-pengiriman', [SalesOrderController::class, 'store'])->name('sales.store');
         Route::put('/penjualan-pengiriman/{sale}', [SalesOrderController::class, 'update'])->name('sales.update');
         Route::patch('/penjualan-pengiriman/{sale}/status', [SalesOrderController::class, 'updateStatus'])->name('sales.update-status');
         Route::delete('/penjualan-pengiriman/{sale}', [SalesOrderController::class, 'destroy'])->name('sales.destroy');
+
+        Route::get('/retur-penjualan', [SalesReturnController::class, 'index'])->name('returns.index');
+        Route::post('/retur-penjualan', [SalesReturnController::class, 'store'])->name('returns.store');
+        Route::delete('/retur-penjualan/{salesReturn}', [SalesReturnController::class, 'destroy'])->name('returns.destroy');
 
         // 10. Kasir
         Route::get('/kasir', [CashierController::class, 'index'])->name('cashier.index');
@@ -140,11 +145,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan/tahunan', [PeriodicReportController::class, 'tahunan'])->name('reports.tahunan');
 
         Route::get('/pdf/invoice/{sale}', [PdfController::class, 'invoice'])->name('pdf.invoice');
+        Route::get('/pdf/retur/{salesReturn}', [PdfController::class, 'salesReturn'])->name('pdf.sales-return');
         Route::get('/pdf/laporan', [PdfController::class, 'report'])->name('pdf.report');
         Route::get('/pdf/keuangan', [PdfController::class, 'finance'])->name('pdf.finance');
 
         Route::get('/dt/customers', [DataTableController::class, 'customers'])->name('dt.customers');
         Route::get('/dt/sales', [DataTableController::class, 'sales'])->name('dt.sales');
+        Route::get('/dt/sales-returns', [DataTableController::class, 'salesReturns'])->name('dt.sales-returns');
         Route::get('/dt/cashier-unpaid', [DataTableController::class, 'cashierUnpaid'])->name('dt.cashier-unpaid');
         Route::get('/dt/cashier-payments', [DataTableController::class, 'cashierPayments'])->name('dt.cashier-payments');
         Route::get('/dt/finance-costs', [DataTableController::class, 'financeCosts'])->name('dt.finance-costs');

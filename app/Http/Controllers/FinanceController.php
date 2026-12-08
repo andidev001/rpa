@@ -6,6 +6,7 @@ use App\Models\LiveBirdPurchase;
 use App\Models\OperationalCost;
 use App\Models\PaymentTransaction;
 use App\Models\SalesOrder;
+use App\Models\SalesReturn;
 use Illuminate\Http\Request;
 
 class FinanceController extends Controller
@@ -37,9 +38,12 @@ class FinanceController extends Controller
 
         $totalIncome = (float) $salesOrders->sum('total_amount');
         $totalCashIn = (float) $salesOrders->sum('paid_amount');
+        $totalRefundOut = (float) SalesReturn::where('resolution', 'refund')
+            ->whereBetween('return_date', [$startDate, $endDate])
+            ->sum('total_amount');
         $totalPurchaseOut = (float) $purchases->sum('total_cost');
         $totalOpsOut = (float) $operationalCosts->sum('amount');
-        $totalExpense = $totalPurchaseOut + $totalOpsOut;
+        $totalExpense = $totalPurchaseOut + $totalOpsOut + $totalRefundOut;
         $netProfit = $totalIncome - $totalExpense;
         $marginPercent = $totalIncome > 0 ? round(($netProfit / $totalIncome) * 100, 1) : 0;
 
@@ -54,6 +58,7 @@ class FinanceController extends Controller
             'paymentsIn',
             'totalIncome',
             'totalCashIn',
+            'totalRefundOut',
             'totalPurchaseOut',
             'totalOpsOut',
             'totalExpense',

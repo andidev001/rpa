@@ -7,6 +7,7 @@ use App\Models\LiveBirdPurchase;
 use App\Models\OperationalCost;
 use App\Models\ProductionWeighing;
 use App\Models\SalesOrder;
+use App\Models\SalesReturn;
 use App\Models\Stock;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -72,6 +73,22 @@ class PdfController extends Controller
         return $request->boolean('download') ? $pdf->download($filename) : $pdf->stream($filename);
     }
 
+    public function salesReturn(Request $request, SalesReturn $salesReturn)
+    {
+        $salesReturn->load(['salesOrder', 'customer', 'product', 'storageLocation']);
+        $brand = $this->getBranding();
+
+        $pdf = Pdf::loadView('pdf.sales_return', [
+            'salesReturn' => $salesReturn,
+            'settings' => $brand['settings'],
+            'logoBase64' => $brand['logoBase64'],
+        ])->setPaper('a4', 'portrait');
+
+        $filename = 'Nota-Retur-' . $salesReturn->return_number . '.pdf';
+
+        return $request->boolean('download') ? $pdf->download($filename) : $pdf->stream($filename);
+    }
+
     public function report(Request $request)
     {
         $period = $request->get('period', 'bulanan');
@@ -112,7 +129,10 @@ class PdfController extends Controller
             'ops_cost' => (float) $costs->sum('amount'),
             'stock_kg' => (float) Stock::sum('quantity_kg'),
         ];
-        $summary['net_profit'] = $summary['revenue'] - ($summary['purchase_cost'] + $summary['ops_cost']);
+        $refundOut = (float) SalesReturn::where('resolution', 'refund')
+            ->whereBetween('return_date', [$start, $end])
+            ->sum('total_amount');
+        $summary['net_profit'] = $summary['revenue'] - ($summary['purchase_cost'] + $summary['ops_cost'] + $refundOut);
 
         $brand = $this->getBranding();
 
@@ -143,7 +163,10 @@ class PdfController extends Controller
         $totalCashIn = (float) $sales->sum('paid_amount');
         $totalPurchaseOut = (float) $purchases->sum('total_cost');
         $totalOpsOut = (float) $operationalCosts->sum('amount');
-        $netProfit = $totalIncome - ($totalPurchaseOut + $totalOpsOut);
+        $totalRefundOut = (float) SalesReturn::where('resolution', 'refund')
+            ->whereBetween('return_date', [$startDate, $endDate])
+            ->sum('total_amount');
+        $netProfit = $totalIncome - ($totalPurchaseOut + $totalOpsOut + $totalRefundOut);
 
         $brand = $this->getBranding();
 

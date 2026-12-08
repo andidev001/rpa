@@ -222,6 +222,44 @@ class RpaEndToEndLifecycleTest extends TestCase
             ->assertStatus(200)
             ->assertHeader('content-type', 'application/pdf');
 
+        // Retur Penjualan: retur 5 kg layak_jual (refund) -> stok kembali +5 kg -> cetak Nota Retur PDF -> hapus & cek stok kembali
+        $orderItem = $order->items()->firstOrFail();
+        $stockBeforeRet = (float) Stock::where('product_id', $product->id)
+            ->where('storage_location_id', $location->id)
+            ->value('quantity_kg');
+        $retNo = 'RET-E2E-' . now()->format('His');
+        $this->actingAs($user)->postJson('/retur-penjualan', [
+            'return_number' => $retNo,
+            'return_date' => now()->toDateString(),
+            'sales_order_id' => $order->id,
+            'sales_order_item_id' => $orderItem->id,
+            'weight_kg' => 5,
+            'condition' => 'layak_jual',
+            'resolution' => 'refund',
+            'refund_method' => 'tunai',
+            'reason' => 'Kelebihan kirim E2E',
+        ])->assertStatus(200);
+
+        $salesReturn = \App\Models\SalesReturn::where('return_number', $retNo)->firstOrFail();
+        $stockAfterRet = (float) Stock::where('product_id', $product->id)
+            ->where('storage_location_id', $location->id)
+            ->value('quantity_kg');
+        $this->assertEquals(round($stockBeforeRet + 5, 2), round($stockAfterRet, 2));
+
+        $this->actingAs($user)->get("/pdf/retur/{$salesReturn->id}")
+            ->assertStatus(200)
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->actingAs($user)->getJson('/dt/sales-returns?draw=1&start=0&length=10')
+            ->assertStatus(200);
+
+        $this->actingAs($user)->deleteJson("/retur-penjualan/{$salesReturn->id}")
+            ->assertStatus(200);
+        $stockAfterDelRet = (float) Stock::where('product_id', $product->id)
+            ->where('storage_location_id', $location->id)
+            ->value('quantity_kg');
+        $this->assertEquals(round($stockBeforeRet, 2), round($stockAfterDelRet, 2));
+
         // Yajra Search test (ensure no SQL errors on searchable relationship columns)
         $this->actingAs($user)
             ->getJson('/dt/stocks?draw=1&start=0&length=10&search[value]=Karkas')

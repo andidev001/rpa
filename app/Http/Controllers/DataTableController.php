@@ -11,6 +11,7 @@ use App\Models\PaymentTransaction;
 use App\Models\Product;
 use App\Models\ProductionWeighing;
 use App\Models\SalesOrder;
+use App\Models\SalesReturn;
 use App\Models\SlaughterProcess;
 use App\Models\Stock;
 use App\Models\StockMovement;
@@ -339,6 +340,36 @@ class DataTableController extends Controller
                 return '<div class="flex items-center justify-end gap-1.5">' . $invoice . $print . $edit . $del . '</div>';
             })
             ->rawColumns(['order_number', 'customer_name', 'total_amount', 'payment_status', 'delivery_col', 'action'])
+            ->make(true);
+    }
+
+    public function salesReturns()
+    {
+        $query = SalesReturn::with(['salesOrder', 'customer', 'product', 'storageLocation'])->select('sales_returns.*');
+
+        return DataTables::eloquent($query)
+            ->editColumn('return_number', fn ($r) => '<p class="font-mono font-semibold text-slate-800">' . e($r->return_number) . '</p><p class="text-[11px] text-slate-400">' . $r->return_date->format('d M Y') . ' · Ref: ' . e($r->salesOrder->order_number ?? '-') . '</p>')
+            ->addColumn('customer_item', fn ($r) => '<p class="font-semibold text-slate-800">' . e($r->customer->name ?? '-') . '</p><p class="text-[11px] text-slate-400">' . e($r->product->name ?? '-') . ' (' . number_format($r->weight_kg, 1) . ' kg)</p>')
+            ->editColumn('condition', fn ($r) => $r->condition === 'layak_jual'
+                ? '<span class="badge-soft bg-emerald-50 text-emerald-700">Layak Jual</span>'
+                : '<span class="badge-soft bg-rose-50 text-rose-700">Rusak / Afkir</span>')
+            ->editColumn('resolution', function ($r) {
+                $cls = match ($r->resolution) {
+                    'potong_tagihan' => 'bg-sky-50 text-sky-700',
+                    'refund' => 'bg-amber-50 text-amber-800',
+                    default => 'bg-violet-50 text-violet-700',
+                };
+                $extra = ($r->resolution === 'refund' && $r->refund_method) ? ' · ' . strtoupper($r->refund_method) : '';
+                return '<span class="badge-soft ' . $cls . '">' . e($r->resolution_label) . $extra . '</span>'
+                    . ($r->reason ? '<p class="text-[11px] text-slate-400 mt-0.5 truncate max-w-[180px]">' . e($r->reason) . '</p>' : '');
+            })
+            ->editColumn('total_amount', fn ($r) => '<strong class="text-rose-700">Rp ' . number_format($r->total_amount, 0, ',', '.') . '</strong>')
+            ->addColumn('action', function ($r) {
+                $print = $this->invoiceBtn(route('pdf.sales-return', $r), 'Nota Retur — ' . $r->return_number);
+                $del = $this->deleteBtn(route('returns.destroy', $r), 'Hapus Retur?', 'Retur ' . $r->return_number . ' akan dihapus dan efek stok/tagihan dikembalikan.', true);
+                return '<div class="flex items-center justify-end gap-1.5">' . $print . $del . '</div>';
+            })
+            ->rawColumns(['return_number', 'customer_item', 'condition', 'resolution', 'total_amount', 'action'])
             ->make(true);
     }
 
