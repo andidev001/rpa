@@ -138,9 +138,9 @@ class RpaWorkflowTest extends TestCase
             ['name' => 'Staf Admin Test', 'role' => 'admin', 'password' => bcrypt('password')]
         );
 
-        // Staf admin tidak bisa akses Pengaturan & Persetujuan (khusus Super Admin)
+        // Staf admin tidak bisa akses Pengaturan, namun bisa memantau Status Pengajuan miliknya sendiri
         $this->actingAs($staffAdmin)->getJson('/pengaturan/aplikasi')->assertStatus(403);
-        $this->actingAs($staffAdmin)->getJson('/persetujuan')->assertStatus(403);
+        $this->actingAs($staffAdmin)->get('/persetujuan')->assertStatus(200)->assertSee('Status Pengajuan');
 
         // 1. Staf admin boleh input data baru langsung
         $this->actingAs($staffAdmin)->postJson('/buku-kas-umum', [
@@ -169,8 +169,9 @@ class RpaWorkflowTest extends TestCase
         $entry->refresh();
         $this->assertEquals(500000.0, (float) $entry->amount);
 
-        // 3. Super Admin menyetujui -> perubahan otomatis diterapkan ke DB!
+        // 3. Staf admin tidak bisa menyetujui pengajuannya sendiri (403); Super Admin menyetujui -> diterapkan ke DB!
         $approvalId = $editResp->json('approval_id');
+        $this->actingAs($staffAdmin)->postJson("/persetujuan/{$approvalId}/setujui")->assertStatus(403);
         $this->actingAs($superAdmin)->get('/persetujuan')->assertStatus(200)->assertSee('BKU-APP-001');
         $this->actingAs($superAdmin)->postJson("/persetujuan/{$approvalId}/setujui")->assertStatus(200);
 

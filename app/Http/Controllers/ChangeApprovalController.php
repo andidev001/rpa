@@ -10,21 +10,28 @@ class ChangeApprovalController extends Controller
 {
     public function index(Request $request)
     {
+        $isSuperAdmin = strtolower($request->user()->role ?? '') === 'super_admin';
         $statusFilter = in_array($request->get('status'), ['pending', 'approved', 'rejected', 'all'], true)
             ? $request->get('status')
-            : 'pending';
+            : ($isSuperAdmin ? 'pending' : 'all');
 
-        $query = ChangeApproval::latest('id');
+        $baseQuery = ChangeApproval::query();
+        if (!$isSuperAdmin) {
+            $baseQuery->where('requested_by', $request->user()->id);
+        }
+
+        $query = (clone $baseQuery)->latest('id');
         if ($statusFilter !== 'all') {
             $query->where('status', $statusFilter);
         }
 
         $approvals = $query->take(100)->get();
-        $pendingCount = ChangeApproval::where('status', 'pending')->count();
-        $approvedCount = ChangeApproval::where('status', 'approved')->count();
-        $rejectedCount = ChangeApproval::where('status', 'rejected')->count();
+        $pendingCount = (clone $baseQuery)->where('status', 'pending')->count();
+        $approvedCount = (clone $baseQuery)->where('status', 'approved')->count();
+        $rejectedCount = (clone $baseQuery)->where('status', 'rejected')->count();
 
         return view('modules.approvals.index', compact(
+            'isSuperAdmin',
             'approvals',
             'statusFilter',
             'pendingCount',

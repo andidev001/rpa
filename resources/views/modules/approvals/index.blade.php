@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
-@section('title', 'Persetujuan Perubahan')
-@section('page_title', 'Persetujuan Perubahan (Super Admin / Owner)')
-@section('page_subtitle', 'Kontrol penuh Owner/CEO — tinjau perbandingan Data Lama vs Data Baru sebelum menyetujui edit atau hapus dari staf')
+@section('title', $isSuperAdmin ? 'Persetujuan Perubahan' : 'Status Pengajuan Saya')
+@section('page_title', $isSuperAdmin ? 'Persetujuan Perubahan (Super Admin / Owner)' : 'Status Pengajuan Perubahan Saya')
+@section('page_subtitle', $isSuperAdmin ? 'Kontrol penuh Owner/CEO — tinjau perbandingan Data Lama vs Data Baru sebelum menyetujui edit atau hapus dari staf' : 'Pantau status pengajuan edit atau hapus yang Anda kirim ke Super Admin (Menunggu, Disetujui, atau Ditolak)')
 
 @section('content')
 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -128,19 +128,23 @@
 
             <div class="px-5 py-3 bg-slate-50/50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                 @if($ap->status === 'pending')
-                    <span class="text-[11px] text-amber-800">Menunggu keputusan Anda sebagai Super Admin.</span>
-                    <div class="flex items-center gap-2">
-                        <button type="button"
-                                onclick="rpaAction('{{ route('approvals.reject', $ap) }}', 'POST', 'Tolak Pengajuan?', 'Perubahan dari {{ e($ap->requested_by_name) }} akan ditolak dan data asli tetap aman.', true)"
-                                class="btn-soft-sky !bg-rose-50 !text-rose-700 !border-rose-200 hover:!bg-rose-100 text-xs">
-                            ✕ Tolak
-                        </button>
-                        <button type="button"
-                                onclick="rpaAction('{{ route('approvals.approve', $ap) }}', 'POST', 'Setujui & Terapkan?', 'Perubahan ini akan langsung dieksekusi ke database beserta sinkronisasi stok/kas.', true)"
-                                class="btn-primary !bg-emerald-600 hover:!bg-emerald-700 text-xs">
-                            ✓ Setujui & Terapkan
-                        </button>
-                    </div>
+                    @if($isSuperAdmin)
+                        <span class="text-[11px] text-amber-800">Menunggu keputusan Anda sebagai Super Admin.</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button"
+                                    onclick="rpaAction('{{ route('approvals.reject', $ap) }}', 'POST', 'Tolak Pengajuan?', 'Perubahan dari {{ e($ap->requested_by_name) }} akan ditolak dan data asli tetap aman.', true)"
+                                    class="btn-soft-sky !bg-rose-50 !text-rose-700 !border-rose-200 hover:!bg-rose-100 text-xs">
+                                ✕ Tolak
+                            </button>
+                            <button type="button"
+                                    onclick="rpaAction('{{ route('approvals.approve', $ap) }}', 'POST', 'Setujui & Terapkan?', 'Perubahan ini akan langsung dieksekusi ke database beserta sinkronisasi stok/kas.', true)"
+                                    class="btn-primary !bg-emerald-600 hover:!bg-emerald-700 text-xs">
+                                ✓ Setujui & Terapkan
+                            </button>
+                        </div>
+                    @else
+                        <span class="text-[11px] font-medium text-amber-800">⏳ Sedang menunggu persetujuan dari Super Admin (Owner).</span>
+                    @endif
                 @else
                     <span class="text-[11px] text-slate-500">
                         Diputuskan oleh <strong>{{ $ap->reviewed_by_name ?? 'Super Admin' }}</strong>

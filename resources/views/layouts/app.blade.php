@@ -126,7 +126,7 @@
                             'items' => [
                                 ['label' => 'Keuangan', 'route' => 'finance.index', 'match' => 'finance.*', 'icon' => 'finance', 'roles' => ['admin', 'kasir']],
                                 ['label' => 'Buku Kas Umum', 'route' => 'cashbook.index', 'match' => 'cashbook.*', 'icon' => 'cashbook', 'roles' => ['admin', 'kasir']],
-                                ['label' => 'Persetujuan', 'route' => 'approvals.index', 'match' => 'approvals.*', 'icon' => 'approvals', 'roles' => ['super_admin']],
+                                ['label' => $userRole === 'super_admin' ? 'Persetujuan' : 'Status Pengajuan', 'route' => 'approvals.index', 'match' => 'approvals.*', 'icon' => 'approvals', 'roles' => ['super_admin', 'admin', 'operator', 'kasir', 'gudang']],
                             ],
                         ],
                     ];

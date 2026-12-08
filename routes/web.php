@@ -36,10 +36,11 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 
 // Protected RPA Application Routes dengan Pembatasan Role (RBAC)
 Route::middleware('auth')->group(function () {
-    // 1. Dashboard & Panduan PDF (Semua Role)
+    // 1. Dashboard, Panduan PDF, Notifikasi & Status Pengajuan (Semua Role)
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/pdf/panduan', [PdfController::class, 'userGuide'])->name('pdf.user-guide');
     Route::get('/notifikasi/tagihan-belum-lunas', [DashboardController::class, 'dueNotifications'])->name('notifications.due-bills');
+    Route::get('/persetujuan', [ChangeApprovalController::class, 'index'])->name('approvals.index');
 
     // === HULU & PRODUKSI: Super Admin, Admin & Operator (Edit/Hapus wajib persetujuan Super Admin) ===
     Route::middleware(['role:admin,operator', 'approval'])->group(function () {
@@ -170,7 +171,6 @@ Route::middleware('auth')->group(function () {
 
     // === PERSETUJUAN PERUBAHAN, PENGATURAN & BACKUP: Khusus Super Admin (Owner / CEO) ===
     Route::middleware('role:super_admin')->group(function () {
-        Route::get('/persetujuan', [ChangeApprovalController::class, 'index'])->name('approvals.index');
         Route::post('/persetujuan/{approval}/setujui', [ChangeApprovalController::class, 'approve'])->name('approvals.approve');
         Route::post('/persetujuan/{approval}/tolak', [ChangeApprovalController::class, 'reject'])->name('approvals.reject');
 
