@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupRestoreController;
 use App\Http\Controllers\CashBookController;
 use App\Http\Controllers\CashierController;
+use App\Http\Controllers\ChangeApprovalController;
 use App\Http\Controllers\CleaningProcessingController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
@@ -40,8 +41,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/pdf/panduan', [PdfController::class, 'userGuide'])->name('pdf.user-guide');
     Route::get('/notifikasi/tagihan-belum-lunas', [DashboardController::class, 'dueNotifications'])->name('notifications.due-bills');
 
-    // === HULU & PRODUKSI: Admin & Operator ===
-    Route::middleware('role:admin,operator')->group(function () {
+    // === HULU & PRODUKSI: Super Admin, Admin & Operator (Edit/Hapus wajib persetujuan Super Admin) ===
+    Route::middleware(['role:admin,operator', 'approval'])->group(function () {
         // 2. Data Supplier
         Route::get('/supplier', [SupplierController::class, 'index'])->name('suppliers.index');
         Route::post('/supplier', [SupplierController::class, 'store'])->name('suppliers.store');
@@ -79,8 +80,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/dt/cleanings', [DataTableController::class, 'cleanings'])->name('dt.cleanings');
     });
 
-    // === HASIL PRODUKSI: Admin, Operator & Gudang ===
-    Route::middleware('role:admin,operator,gudang')->group(function () {
+    // === HASIL PRODUKSI: Super Admin, Admin, Operator & Gudang ===
+    Route::middleware(['role:admin,operator,gudang', 'approval'])->group(function () {
         Route::get('/penimbangan-produksi', [ProductionWeighingController::class, 'index'])->name('production-weighings.index');
         Route::post('/penimbangan-produksi', [ProductionWeighingController::class, 'store'])->name('production-weighings.store');
         Route::put('/penimbangan-produksi/{weighing}', [ProductionWeighingController::class, 'update'])->name('production-weighings.update');
@@ -89,7 +90,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // === GUDANG / STOK: Semua Role (Kasir perlu cek stok) ===
-    Route::middleware('role:admin,operator,kasir,gudang')->group(function () {
+    Route::middleware(['role:admin,operator,kasir,gudang', 'approval'])->group(function () {
         Route::get('/stok-penyimpanan', [StockController::class, 'index'])->name('stocks.index');
         Route::post('/stok-penyimpanan/penyesuaian', [StockController::class, 'adjust'])->name('stocks.adjust');
         Route::put('/stok-penyimpanan/{stock}', [StockController::class, 'update'])->name('stocks.update');
@@ -98,8 +99,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/dt/stock-movements', [DataTableController::class, 'stockMovements'])->name('dt.stock-movements');
     });
 
-    // === PENGIRIMAN & SURAT JALAN: Admin, Kasir & Gudang ===
-    Route::middleware('role:admin,kasir,gudang')->group(function () {
+    // === PENGIRIMAN & SURAT JALAN: Super Admin, Admin, Kasir & Gudang ===
+    Route::middleware(['role:admin,kasir,gudang', 'approval'])->group(function () {
         Route::get('/pengiriman', [DeliveryController::class, 'index'])->name('deliveries.index');
         Route::put('/pengiriman/{delivery}', [DeliveryController::class, 'update'])->name('deliveries.update');
         Route::patch('/pengiriman/{delivery}/status', [DeliveryController::class, 'updateStatus'])->name('deliveries.update-status');
@@ -109,8 +110,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/dt/deliveries', [DataTableController::class, 'deliveries'])->name('dt.deliveries');
     });
 
-    // === PENJUALAN, KASIR, PELANGGAN, KEUANGAN & LAPORAN: Admin & Kasir ===
-    Route::middleware('role:admin,kasir')->group(function () {
+    // === PENJUALAN, KASIR, PELANGGAN, KEUANGAN & LAPORAN: Super Admin, Admin & Kasir ===
+    Route::middleware(['role:admin,kasir', 'approval'])->group(function () {
         // 3. Data Pelanggan
         Route::get('/pelanggan', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/pelanggan', [CustomerController::class, 'store'])->name('customers.store');
@@ -167,8 +168,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/dt/report-sales', [DataTableController::class, 'reportSales'])->name('dt.report-sales');
     });
 
-    // === PENGATURAN & BACKUP: Khusus Admin ===
-    Route::middleware('role:admin')->group(function () {
+    // === PERSETUJUAN PERUBAHAN, PENGATURAN & BACKUP: Khusus Super Admin (Owner / CEO) ===
+    Route::middleware('role:super_admin')->group(function () {
+        Route::get('/persetujuan', [ChangeApprovalController::class, 'index'])->name('approvals.index');
+        Route::post('/persetujuan/{approval}/setujui', [ChangeApprovalController::class, 'approve'])->name('approvals.approve');
+        Route::post('/persetujuan/{approval}/tolak', [ChangeApprovalController::class, 'reject'])->name('approvals.reject');
+
         Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index');
         Route::get('/pengaturan/aplikasi', [SettingsController::class, 'app'])->name('settings.app');
         Route::put('/pengaturan/aplikasi', [SettingsController::class, 'updateApp'])->name('settings.app.update');

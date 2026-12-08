@@ -18,8 +18,8 @@ class EnsureRole
 
         $userRole = strtolower($user->role ?? 'operator');
 
-        // Admin selalu memiliki akses penuh
-        if ($userRole === 'admin' || in_array($userRole, $roles, true)) {
+        // Super Admin (Owner / CEO) selalu memiliki akses penuh ke seluruh aplikasi
+        if ($userRole === 'super_admin' || in_array($userRole, $roles, true)) {
             return $next($request);
         }
 

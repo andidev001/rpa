@@ -7,12 +7,12 @@
 @section('content')
 @php
     $dashRole = strtolower(auth()->user()->role ?? 'operator');
-    $dashCan = fn (array $roles) => $dashRole === 'admin' || in_array($dashRole, $roles, true);
+    $dashCan = fn (array $roles) => $dashRole === 'super_admin' || in_array($dashRole, $roles, true);
 @endphp
 <!-- Welcome & Quick Overview Strip -->
 <div class="card-soft px-5 py-4 bg-gradient-to-r from-white via-[#F6FAFE] to-[#F3FBF7] flex flex-wrap items-center justify-between gap-4">
     <div>
-        <p class="text-[11px] font-medium text-slate-400">{{ now()->translatedFormat('l, d F Y') }} · {{ auth()->user()->name ?? 'Admin' }} ({{ strtoupper($dashRole) }})</p>
+        <p class="text-[11px] font-medium text-slate-400">{{ now()->translatedFormat('l, d F Y') }} · {{ auth()->user()->name ?? 'Admin' }} ({{ strtoupper(str_replace('_', ' ', $dashRole)) }})</p>
         <h2 class="text-sm font-bold text-slate-800 mt-0.5">
             Selamat datang di {{ $appSettings['app_name'] ?? 'RPA Nusantara' }}
         </h2>
@@ -395,7 +395,7 @@
 
 <!-- Top 5 Pelanggan Terbaik -->
 @php
-    $canSeeCustomers = in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'kasir'], true);
+    $canSeeCustomers = in_array(strtolower(auth()->user()->role ?? ''), ['super_admin', 'admin', 'kasir'], true);
     $maxMetric = 1;
     if ($topCustomers->isNotEmpty()) {
         $first = $topCustomers->first();

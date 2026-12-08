@@ -128,6 +128,73 @@ class RpaWorkflowTest extends TestCase
         }
     }
 
+    public function test_super_admin_approval_workflow_for_admin_edit_and_delete(): void
+    {
+        $superAdmin = User::where('email', 'admin@rpa.test')->firstOrFail();
+        $this->assertEquals('super_admin', $superAdmin->role);
+
+        $staffAdmin = User::updateOrCreate(
+            ['email' => 'stafadmin.test@rpa.test'],
+            ['name' => 'Staf Admin Test', 'role' => 'admin', 'password' => bcrypt('password')]
+        );
+
+        // Staf admin tidak bisa akses Pengaturan & Persetujuan (khusus Super Admin)
+        $this->actingAs($staffAdmin)->getJson('/pengaturan/aplikasi')->assertStatus(403);
+        $this->actingAs($staffAdmin)->getJson('/persetujuan')->assertStatus(403);
+
+        // 1. Staf admin boleh input data baru langsung
+        $this->actingAs($staffAdmin)->postJson('/buku-kas-umum', [
+            'entry_date' => now()->toDateString(),
+            'reference_no' => 'BKU-APP-001',
+            'type' => 'masuk',
+            'category' => 'modal',
+            'method' => 'tunai',
+            'description' => 'Kas Awal Staf Admin',
+            'amount' => 500000,
+        ])->assertStatus(200)->assertJson(['status' => 'ok']);
+
+        $entry = \App\Models\CashBookEntry::where('reference_no', 'BKU-APP-001')->firstOrFail();
+
+        // 2. Staf admin EDIT -> masuk antrean Persetujuan Super Admin (data asli belum berubah!)
+        $editResp = $this->actingAs($staffAdmin)->putJson("/buku-kas-umum/{$entry->id}", [
+            'entry_date' => now()->toDateString(),
+            'reference_no' => 'BKU-APP-001',
+            'type' => 'masuk',
+            'category' => 'modal',
+            'method' => 'transfer',
+            'description' => 'Kas Awal Diubah Staf',
+            'amount' => 999000,
+        ])->assertStatus(200)->assertJson(['status' => 'pending_approval']);
+
+        $entry->refresh();
+        $this->assertEquals(500000.0, (float) $entry->amount);
+
+        // 3. Super Admin menyetujui -> perubahan otomatis diterapkan ke DB!
+        $approvalId = $editResp->json('approval_id');
+        $this->actingAs($superAdmin)->get('/persetujuan')->assertStatus(200)->assertSee('BKU-APP-001');
+        $this->actingAs($superAdmin)->postJson("/persetujuan/{$approvalId}/setujui")->assertStatus(200);
+
+        $entry->refresh();
+        $this->assertEquals(999000.0, (float) $entry->amount);
+        $this->assertEquals('Kas Awal Diubah Staf', $entry->description);
+
+        // 4. Staf admin HAPUS -> masuk antrean Persetujuan -> Super Admin TOLAK -> data tetap aman!
+        $delResp = $this->actingAs($staffAdmin)->deleteJson("/buku-kas-umum/{$entry->id}")
+            ->assertStatus(200)
+            ->assertJson(['status' => 'pending_approval']);
+        $this->assertNotNull(\App\Models\CashBookEntry::find($entry->id));
+
+        $delApprovalId = $delResp->json('approval_id');
+        $this->actingAs($superAdmin)->postJson("/persetujuan/{$delApprovalId}/tolak")->assertStatus(200);
+        $this->assertNotNull(\App\Models\CashBookEntry::find($entry->id));
+
+        // 5. Super Admin hapus langsung -> langsung terhapus + cleanup test records
+        $this->actingAs($superAdmin)->deleteJson("/buku-kas-umum/{$entry->id}")->assertStatus(200);
+        $this->assertNull(\App\Models\CashBookEntry::find($entry->id));
+        \App\Models\ChangeApproval::whereIn('id', [$approvalId, $delApprovalId])->delete();
+        $staffAdmin->delete();
+    }
+
     public function test_all_16_yajra_server_side_endpoints_and_ajax_modal_submit(): void
     {
         $user = User::where('email', 'admin@rpa.test')->firstOrFail();

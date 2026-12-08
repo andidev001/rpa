@@ -509,7 +509,16 @@ class DataTableController extends Controller
 
         return DataTables::eloquent($query)
             ->editColumn('name', fn ($u) => '<p class="font-semibold text-slate-800">' . e($u->name) . '</p><p class="text-[11px] text-slate-400">' . e($u->email) . '</p>')
-            ->editColumn('role', fn ($u) => '<span class="badge-soft bg-sky-50 text-sky-700 uppercase font-semibold">' . e($u->role) . '</span>')
+            ->editColumn('role', function ($u) {
+                $cls = match (strtolower($u->role)) {
+                    'super_admin' => 'bg-amber-100 text-amber-800',
+                    'admin' => 'bg-violet-50 text-violet-700',
+                    'kasir' => 'bg-emerald-50 text-emerald-700',
+                    'gudang' => 'bg-orange-50 text-orange-700',
+                    default => 'bg-sky-50 text-sky-700',
+                };
+                return '<span class="badge-soft ' . $cls . ' uppercase font-semibold">' . e(str_replace('_', ' ', $u->role)) . '</span>';
+            })
             ->addColumn('action', function ($u) {
                 $edit = $this->editBtn('editUser', route('settings.users.update', $u), [
                     'name' => $u->name, 'email' => $u->email, 'role' => $u->role,

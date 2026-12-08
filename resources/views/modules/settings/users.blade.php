@@ -53,7 +53,8 @@
                 <div>
                     <label class="label-soft">Hak Akses (Role)</label>
                     <select name="role" required class="input-soft">
-                        <option value="admin">Admin</option>
+                        <option value="super_admin">Super Admin (Owner / CEO)</option>
+                        <option value="admin" selected>Admin Operasional</option>
                         <option value="operator">Operator Produksi</option>
                         <option value="kasir">Kasir</option>
                         <option value="gudang">Staf Gudang</option>
@@ -94,7 +95,8 @@
                 <div>
                     <label class="label-soft">Hak Akses</label>
                     <select name="role" id="eu_role" required class="input-soft">
-                        <option value="admin">Admin</option>
+                        <option value="super_admin">Super Admin (Owner / CEO)</option>
+                        <option value="admin">Admin Operasional</option>
                         <option value="operator">Operator Produksi</option>
                         <option value="kasir">Kasir</option>
                         <option value="gudang">Staf Gudang</option>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ChangeApproval;
 use App\Models\CleaningProcessing;
 use App\Models\Customer;
 use App\Models\Delivery;
@@ -136,12 +137,15 @@ class DashboardController extends Controller
         ));
     }
 
-    public function dueNotifications()
+    public function dueNotifications(Request $request)
     {
         $orders = SalesOrder::overdueUnpaidAfterDelivery();
+        $isSuperAdmin = strtolower($request->user()->role ?? '') === 'super_admin';
+        $pendingApprovals = $isSuperAdmin ? ChangeApproval::where('status', 'pending')->count() : 0;
 
         return response()->json([
             'count' => $orders->count(),
+            'pending_approvals' => $pendingApprovals,
             'total_remaining' => (float) $orders->sum('remaining_amount'),
             'items' => $orders->map(fn ($o) => [
                 'id' => $o->id,

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\AppSetting;
+use App\Models\ChangeApproval;
 use App\Models\SalesOrder;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
@@ -27,10 +28,20 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('layouts.app', function ($view) {
             $overdueBills = collect();
-            if (auth()->check() && in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'kasir'], true) && Schema::hasTable('sales_orders')) {
-                $overdueBills = SalesOrder::overdueUnpaidAfterDelivery();
+            $pendingApprovalsCount = 0;
+
+            if (auth()->check()) {
+                $role = strtolower(auth()->user()->role ?? '');
+                if (in_array($role, ['super_admin', 'admin', 'kasir'], true) && Schema::hasTable('sales_orders')) {
+                    $overdueBills = SalesOrder::overdueUnpaidAfterDelivery();
+                }
+                if ($role === 'super_admin' && Schema::hasTable('change_approvals')) {
+                    $pendingApprovalsCount = ChangeApproval::where('status', 'pending')->count();
+                }
             }
+
             $view->with('overdueBills', $overdueBills);
+            $view->with('pendingApprovalsCount', $pendingApprovalsCount);
         });
     }
 }
