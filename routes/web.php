@@ -169,11 +169,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/dt/report-sales', [DataTableController::class, 'reportSales'])->name('dt.report-sales');
     });
 
-    // === PENGATURAN OPERASIONAL (Identitas, Produk, Lokasi, Backup): Super Admin & Admin (Edit/Hapus wajib persetujuan Super Admin) ===
-    Route::middleware(['role:admin', 'approval'])->group(function () {
+    // === IDENTITAS APLIKASI: Super Admin & Admin (Langsung tersimpan, termasuk upload logo) ===
+    Route::middleware('role:admin')->group(function () {
         Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index');
         Route::get('/pengaturan/aplikasi', [SettingsController::class, 'app'])->name('settings.app');
         Route::put('/pengaturan/aplikasi', [SettingsController::class, 'updateApp'])->name('settings.app.update');
+    });
+
+    // === PENGATURAN OPERASIONAL (Produk, Lokasi, Backup): Super Admin & Admin (Edit/Hapus wajib persetujuan Super Admin) ===
+    Route::middleware(['role:admin', 'approval'])->group(function () {
 
         Route::get('/pengaturan/produk', [SettingsController::class, 'products'])->name('settings.products');
         Route::patch('/pengaturan/produk/{product}', [SettingsController::class, 'updateProductPrice'])->name('settings.products.update');

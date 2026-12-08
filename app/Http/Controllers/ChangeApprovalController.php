@@ -50,6 +50,9 @@ class ChangeApprovalController extends Controller
 
         try {
             $payload = is_array($approval->new_data) ? $approval->new_data : [];
+            if (array_key_exists('app_logo', $payload) && !is_object($payload['app_logo'])) {
+                unset($payload['app_logo']);
+            }
             $token = $request->session()->token();
             $payload['_token'] = $token;
 
