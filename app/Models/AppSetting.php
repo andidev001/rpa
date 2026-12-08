@@ -36,6 +36,8 @@ class AppSetting extends Model
             'company_bank_name' => '',
             'company_bank_account' => '',
             'company_bank_holder' => '',
+            'tax_mode' => 'omzet',
+            'tax_rate' => '0.5',
         ];
 
         if (!Schema::hasTable('app_settings')) {

@@ -57,11 +57,31 @@
                 <div class="kpi-val" style="color: #92400e;">Rp {{ number_format($totalOpsOut, 0, ',', '.') }}</div>
             </td>
             <td>
-                <div class="kpi-label">Laba / Rugi Bersih</div>
+                <div class="kpi-label">Laba / Rugi (Sebelum Pajak)</div>
                 <div class="kpi-val" style="color: {{ $netProfit >= 0 ? '#047857' : '#be123c' }};">Rp {{ number_format($netProfit, 0, ',', '.') }}</div>
             </td>
         </tr>
     </table>
+
+    @if(($taxRate ?? 0) > 0)
+        <table class="kpi" style="margin-top: -6px;">
+            <tr>
+                <td style="width: 34%; background: #fffbeb; border-color: #fde68a;">
+                    <div class="kpi-label" style="color: #92400e;">Skema Pajak ({{ $taxRate }}%)</div>
+                    <div class="kpi-val" style="font-size: 11px; color: #1e293b;">{{ $taxModeLabel }}</div>
+                    <div class="sub">Dasar: Rp {{ number_format($taxBase, 0, ',', '.') }}</div>
+                </td>
+                <td style="width: 33%; background: #fffbeb; border-color: #fde68a;">
+                    <div class="kpi-label" style="color: #92400e;">Estimasi Pajak</div>
+                    <div class="kpi-val" style="color: #b45309;">Rp {{ number_format($estimatedTax, 0, ',', '.') }}</div>
+                </td>
+                <td style="width: 33%; background: #ecfdf5; border-color: #a7f3d0;">
+                    <div class="kpi-label" style="color: #065f46;">Laba Bersih Setelah Pajak</div>
+                    <div class="kpi-val" style="color: {{ $netProfitAfterTax >= 0 ? '#047857' : '#be123c' }};">Rp {{ number_format($netProfitAfterTax, 0, ',', '.') }}</div>
+                </td>
+            </tr>
+        </table>
+    @endif
 
     <h3>Rincian Biaya Produksi & Operasional</h3>
     <table class="data">

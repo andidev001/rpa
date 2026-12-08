@@ -41,12 +41,40 @@
         <p class="mt-1 text-xs text-slate-400">{{ $operationalCosts->count() }} catatan biaya</p>
     </div>
     <div class="card-soft p-5 {{ $netProfit >= 0 ? 'border-emerald-200/80 bg-emerald-50/30' : 'border-rose-200/80 bg-rose-50/30' }}">
-        <span class="text-xs font-medium text-slate-500">Laba / Rugi Bersih</span>
+        <span class="text-xs font-medium text-slate-500">Laba / Rugi (Sebelum Pajak)</span>
         <p class="mt-2 text-2xl font-bold {{ $netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">
             Rp {{ number_format($netProfit, 0, ',', '.') }}
         </p>
         <p class="mt-1 text-xs text-slate-500">Margin {{ $marginPercent }}%</p>
     </div>
+</div>
+
+<!-- Ringkasan Estimasi Pajak & Laba Setelah Pajak -->
+<div class="card-soft px-5 py-4 bg-gradient-to-r from-[#F8FAFC] via-white to-[#F2FAF6] flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-center gap-6">
+        <div>
+            <span class="text-[11px] font-medium text-slate-400 block">Skema & Tarif Pajak</span>
+            <p class="text-xs font-semibold text-slate-800 mt-0.5">
+                {{ $taxModeLabel }} · <span class="badge-soft bg-sky-50 text-sky-700 font-bold">{{ $taxRate }}%</span>
+            </p>
+            <p class="text-[10px] text-slate-400 mt-0.5">Dasar: Rp {{ number_format($taxBase, 0, ',', '.') }}</p>
+        </div>
+        <div class="border-l border-slate-200/70 pl-5">
+            <span class="text-[11px] font-medium text-slate-400 block">Estimasi Pajak Periode Ini</span>
+            <p class="text-base font-bold text-amber-800 mt-0.5">Rp {{ number_format($estimatedTax, 0, ',', '.') }}</p>
+            <p class="text-[10px] text-slate-400">{{ $taxRate > 0 ? 'Otomatis ikut tercetak di PDF' : 'Nonaktif (tarif 0%)' }}</p>
+        </div>
+        <div class="border-l border-slate-200/70 pl-5">
+            <span class="text-[11px] font-medium text-slate-500 block">Laba Bersih Setelah Pajak</span>
+            <p class="text-base font-bold {{ $netProfitAfterTax >= 0 ? 'text-emerald-700' : 'text-rose-700' }} mt-0.5">
+                Rp {{ number_format($netProfitAfterTax, 0, ',', '.') }}
+            </p>
+            <p class="text-[10px] text-slate-400">Laba sebelum pajak − estimasi pajak</p>
+        </div>
+    </div>
+    <button type="button" onclick="openModal('modal-tax-setting')" class="btn-soft-sky text-xs shrink-0">
+        Atur Pajak ({{ $taxRate }}%)
+    </button>
 </div>
 
 <!-- Biaya Operasional Yajra Table -->
@@ -173,6 +201,39 @@
             <div class="flex items-center justify-end gap-2 pt-2">
                 <button type="button" onclick="closeModal('modal-edit-cost')" class="btn-soft-sky text-xs">Batal</button>
                 <button type="submit" class="btn-primary text-xs">Simpan Perubahan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Pengaturan Estimasi Pajak -->
+<div id="modal-tax-setting" class="rpa-modal">
+    <div class="rpa-modal-panel">
+        <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
+            <div>
+                <h3 class="text-base font-semibold text-slate-800">Pengaturan Estimasi Pajak</h3>
+                <p class="text-xs text-slate-400">Hanya tampil di Keuangan & PDF Laporan Keuangan (tidak mengubah nota pelanggan)</p>
+            </div>
+            <button type="button" onclick="closeModal('modal-tax-setting')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
+        </div>
+        <form action="{{ route('finance.tax.update') }}" method="POST" data-ajax-form data-reload-spa="true" class="space-y-4">
+            @csrf
+            @method('PUT')
+            <div>
+                <label class="label-soft">Dasar Perhitungan Pajak</label>
+                <select name="tax_mode" required class="input-soft text-xs">
+                    <option value="omzet" {{ $taxMode === 'omzet' ? 'selected' : '' }}>PPh Final UMKM (% dari Total Omzet Penjualan)</option>
+                    <option value="laba" {{ $taxMode === 'laba' ? 'selected' : '' }}>PPh Badan / Pembukuan (% dari Laba Bersih)</option>
+                </select>
+            </div>
+            <div>
+                <label class="label-soft">Tarif Pajak (%)</label>
+                <input type="number" step="0.01" min="0" max="100" name="tax_rate" value="{{ $taxRate }}" required class="input-soft text-xs">
+                <p class="text-[11px] text-slate-400 mt-1">Contoh: <strong>0.5</strong> untuk PPh Final UMKM 0,5%. Isi <strong>0</strong> jika ingin menonaktifkan estimasi pajak.</p>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" onclick="closeModal('modal-tax-setting')" class="btn-soft-sky text-xs">Batal</button>
+                <button type="submit" class="btn-primary text-xs">Simpan Pengaturan Pajak</button>
             </div>
         </form>
     </div>

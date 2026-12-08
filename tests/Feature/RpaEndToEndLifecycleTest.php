@@ -266,6 +266,16 @@ class RpaEndToEndLifecycleTest extends TestCase
             ->assertStatus(200)
             ->assertJsonStructure(['count', 'total_remaining', 'items']);
 
+        // Pengaturan Pajak di Keuangan & PDF Laporan Keuangan
+        $this->actingAs($user)->putJson('/keuangan/pajak', [
+            'tax_mode' => 'omzet',
+            'tax_rate' => 0.5,
+        ])->assertStatus(200);
+
+        $this->actingAs($user)->get('/pdf/keuangan')
+            ->assertStatus(200)
+            ->assertHeader('content-type', 'application/pdf');
+
         // Yajra Search test (ensure no SQL errors on searchable relationship columns)
         $this->actingAs($user)
             ->getJson('/dt/stocks?draw=1&start=0&length=10&search[value]=Karkas')

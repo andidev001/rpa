@@ -135,6 +135,7 @@ Route::middleware('auth')->group(function () {
 
         // 12. Keuangan
         Route::get('/keuangan', [FinanceController::class, 'index'])->name('finance.index');
+        Route::put('/keuangan/pajak', [FinanceController::class, 'updateTaxSetting'])->name('finance.tax.update');
         Route::post('/laporan-keuangan/biaya', [ReportController::class, 'storeCost'])->name('reports.store-cost');
         Route::put('/keuangan/biaya/{cost}', [ReportController::class, 'updateCost'])->name('finance.costs.update');
         Route::delete('/keuangan/biaya/{cost}', [ReportController::class, 'destroyCost'])->name('finance.costs.destroy');

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\LiveBirdPurchase;
 use App\Models\OperationalCost;
 use App\Models\PaymentTransaction;
@@ -47,6 +48,15 @@ class FinanceController extends Controller
         $netProfit = $totalIncome - $totalExpense;
         $marginPercent = $totalIncome > 0 ? round(($netProfit / $totalIncome) * 100, 1) : 0;
 
+        // Perhitungan Estimasi Pajak (PPh Final UMKM dari Omzet atau PPh dari Laba Bersih)
+        $settings = AppSetting::getAll();
+        $taxMode = in_array($settings['tax_mode'] ?? 'omzet', ['omzet', 'laba'], true) ? $settings['tax_mode'] : 'omzet';
+        $taxRate = max(0, (float) ($settings['tax_rate'] ?? 0.5));
+        $taxBase = $taxMode === 'laba' ? max(0, $netProfit) : max(0, $totalIncome);
+        $estimatedTax = $taxRate > 0 ? round($taxBase * ($taxRate / 100), 0) : 0;
+        $netProfitAfterTax = $netProfit - $estimatedTax;
+        $taxModeLabel = $taxMode === 'laba' ? 'PPh dari Laba Bersih' : 'PPh Final UMKM (Omzet)';
+
         $allBatches = LiveBirdPurchase::latest('purchase_date')->take(20)->get();
 
         return view('modules.finance.index', compact(
@@ -64,7 +74,26 @@ class FinanceController extends Controller
             'totalExpense',
             'netProfit',
             'marginPercent',
+            'taxMode',
+            'taxRate',
+            'taxBase',
+            'estimatedTax',
+            'netProfitAfterTax',
+            'taxModeLabel',
             'allBatches'
         ));
+    }
+
+    public function updateTaxSetting(Request $request)
+    {
+        $validated = $request->validate([
+            'tax_mode' => 'required|in:omzet,laba',
+            'tax_rate' => 'required|numeric|min:0|max:100',
+        ]);
+
+        AppSetting::setValue('tax_mode', $validated['tax_mode']);
+        AppSetting::setValue('tax_rate', (string) $validated['tax_rate']);
+
+        return $this->respondOk($request, 'Pengaturan estimasi pajak berhasil diperbarui.', 'finance.index');
     }
 }

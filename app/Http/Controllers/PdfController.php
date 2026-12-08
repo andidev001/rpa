@@ -169,6 +169,12 @@ class PdfController extends Controller
         $netProfit = $totalIncome - ($totalPurchaseOut + $totalOpsOut + $totalRefundOut);
 
         $brand = $this->getBranding();
+        $taxMode = in_array($brand['settings']['tax_mode'] ?? 'omzet', ['omzet', 'laba'], true) ? $brand['settings']['tax_mode'] : 'omzet';
+        $taxRate = max(0, (float) ($brand['settings']['tax_rate'] ?? 0.5));
+        $taxBase = $taxMode === 'laba' ? max(0, $netProfit) : max(0, $totalIncome);
+        $estimatedTax = $taxRate > 0 ? round($taxBase * ($taxRate / 100), 0) : 0;
+        $netProfitAfterTax = $netProfit - $estimatedTax;
+        $taxModeLabel = $taxMode === 'laba' ? 'PPh dari Laba Bersih' : 'PPh Final UMKM (Omzet)';
 
         $pdf = Pdf::loadView('pdf.finance', [
             'startDate' => $startDate,
@@ -179,7 +185,14 @@ class PdfController extends Controller
             'totalCashIn' => $totalCashIn,
             'totalPurchaseOut' => $totalPurchaseOut,
             'totalOpsOut' => $totalOpsOut,
+            'totalRefundOut' => $totalRefundOut,
             'netProfit' => $netProfit,
+            'taxMode' => $taxMode,
+            'taxRate' => $taxRate,
+            'taxBase' => $taxBase,
+            'estimatedTax' => $estimatedTax,
+            'netProfitAfterTax' => $netProfitAfterTax,
+            'taxModeLabel' => $taxModeLabel,
             'settings' => $brand['settings'],
             'logoBase64' => $brand['logoBase64'],
         ])->setPaper('a4', 'portrait');
