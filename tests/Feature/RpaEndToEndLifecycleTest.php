@@ -276,6 +276,40 @@ class RpaEndToEndLifecycleTest extends TestCase
             ->assertStatus(200)
             ->assertHeader('content-type', 'application/pdf');
 
+        // Buku Kas Umum: catat kas manual, cek halaman, cetak PDF BKU, edit, lalu hapus
+        $this->actingAs($user)->postJson('/buku-kas-umum', [
+            'entry_date' => now()->toDateString(),
+            'reference_no' => 'BKU-E2E-001',
+            'type' => 'masuk',
+            'category' => 'modal',
+            'method' => 'tunai',
+            'description' => 'Modal Awal E2E',
+            'amount' => 10000000,
+        ])->assertStatus(200);
+
+        $cbEntry = \App\Models\CashBookEntry::where('reference_no', 'BKU-E2E-001')->firstOrFail();
+
+        $this->actingAs($user)->get('/buku-kas-umum')
+            ->assertStatus(200)
+            ->assertSee('Modal Awal E2E');
+
+        $this->actingAs($user)->get('/pdf/buku-kas-umum')
+            ->assertStatus(200)
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->actingAs($user)->putJson("/buku-kas-umum/{$cbEntry->id}", [
+            'entry_date' => now()->toDateString(),
+            'reference_no' => 'BKU-E2E-001',
+            'type' => 'masuk',
+            'category' => 'modal',
+            'method' => 'transfer',
+            'description' => 'Modal Awal E2E Updated',
+            'amount' => 12000000,
+        ])->assertStatus(200);
+
+        $this->actingAs($user)->deleteJson("/buku-kas-umum/{$cbEntry->id}")
+            ->assertStatus(200);
+
         // Yajra Search test (ensure no SQL errors on searchable relationship columns)
         $this->actingAs($user)
             ->getJson('/dt/stocks?draw=1&start=0&length=10&search[value]=Karkas')

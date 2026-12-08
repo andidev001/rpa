@@ -202,6 +202,32 @@ class PdfController extends Controller
         return $request->boolean('download') ? $pdf->download($filename) : $pdf->stream($filename);
     }
 
+    public function cashBook(Request $request)
+    {
+        $startDate = $request->get('start_date', now()->startOfMonth()->toDateString());
+        $endDate = $request->get('end_date', now()->toDateString());
+        $typeFilter = in_array($request->get('type'), ['all', 'masuk', 'keluar'], true) ? $request->get('type') : 'all';
+
+        $ledger = CashBookController::buildLedger($startDate, $endDate, $typeFilter);
+        $brand = $this->getBranding();
+
+        $pdf = Pdf::loadView('pdf.cash_book', [
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'openingBalance' => $ledger['openingBalance'],
+            'totalDebit' => $ledger['totalDebit'],
+            'totalCredit' => $ledger['totalCredit'],
+            'closingBalance' => $ledger['closingBalance'],
+            'entries' => $ledger['entries'],
+            'settings' => $brand['settings'],
+            'logoBase64' => $brand['logoBase64'],
+        ])->setPaper('a4', 'portrait');
+
+        $filename = 'Buku-Kas-Umum-' . $startDate . '-sd-' . $endDate . '.pdf';
+
+        return $request->boolean('download') ? $pdf->download($filename) : $pdf->stream($filename);
+    }
+
     public function userGuide(Request $request)
     {
         $brand = $this->getBranding();

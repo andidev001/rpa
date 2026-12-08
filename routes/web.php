@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupRestoreController;
+use App\Http\Controllers\CashBookController;
 use App\Http\Controllers\CashierController;
 use App\Http\Controllers\CleaningProcessingController;
 use App\Http\Controllers\CustomerController;
@@ -133,12 +134,17 @@ Route::middleware('auth')->group(function () {
         Route::put('/kasir/pembayaran/{payment}', [CashierController::class, 'updatePayment'])->name('cashier.update-payment');
         Route::delete('/kasir/pembayaran/{payment}', [CashierController::class, 'destroyPayment'])->name('cashier.destroy-payment');
 
-        // 12. Keuangan
+        // 12. Keuangan & Buku Kas Umum
         Route::get('/keuangan', [FinanceController::class, 'index'])->name('finance.index');
         Route::put('/keuangan/pajak', [FinanceController::class, 'updateTaxSetting'])->name('finance.tax.update');
         Route::post('/laporan-keuangan/biaya', [ReportController::class, 'storeCost'])->name('reports.store-cost');
         Route::put('/keuangan/biaya/{cost}', [ReportController::class, 'updateCost'])->name('finance.costs.update');
         Route::delete('/keuangan/biaya/{cost}', [ReportController::class, 'destroyCost'])->name('finance.costs.destroy');
+
+        Route::get('/buku-kas-umum', [CashBookController::class, 'index'])->name('cashbook.index');
+        Route::post('/buku-kas-umum', [CashBookController::class, 'store'])->name('cashbook.store');
+        Route::put('/buku-kas-umum/{entry}', [CashBookController::class, 'update'])->name('cashbook.update');
+        Route::delete('/buku-kas-umum/{entry}', [CashBookController::class, 'destroy'])->name('cashbook.destroy');
 
         // 13. Laporan
         Route::get('/laporan', [PeriodicReportController::class, 'index'])->name('reports.index');
@@ -150,6 +156,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/pdf/retur/{salesReturn}', [PdfController::class, 'salesReturn'])->name('pdf.sales-return');
         Route::get('/pdf/laporan', [PdfController::class, 'report'])->name('pdf.report');
         Route::get('/pdf/keuangan', [PdfController::class, 'finance'])->name('pdf.finance');
+        Route::get('/pdf/buku-kas-umum', [PdfController::class, 'cashBook'])->name('pdf.cashbook');
 
         Route::get('/dt/customers', [DataTableController::class, 'customers'])->name('dt.customers');
         Route::get('/dt/sales', [DataTableController::class, 'sales'])->name('dt.sales');
