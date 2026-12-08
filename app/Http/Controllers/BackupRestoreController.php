@@ -365,6 +365,7 @@ class BackupRestoreController extends Controller
     public function download(string $filename)
     {
         @set_time_limit(0);
+        @ini_set('zlib.output_compression', 'Off');
 
         $safe = $this->sanitizeFilename($filename);
         $path = $this->backupDir() . DIRECTORY_SEPARATOR . $safe;
@@ -372,18 +373,15 @@ class BackupRestoreController extends Controller
 
         abort_unless(file_exists($path) && $validExt, 404);
 
-        return response()->streamDownload(function () use ($path) {
-            $handle = fopen($path, 'rb');
-            if ($handle) {
-                while (!feof($handle)) {
-                    echo fread($handle, 1024 * 1024);
-                    flush();
-                }
-                fclose($handle);
-            }
-        }, $safe, [
+        // Bersihkan output buffer aktif agar tidak memicu ERR_HTTP2_PROTOCOL_ERROR di cPanel / LiteSpeed / Apache HTTP/2
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+
+        // BinaryFileResponse (stream hemat RAM bawaan Symfony/Laravel, aman di cPanel HTTP/2, aaPanel Nginx, dan lokal)
+        return response()->download($path, $safe, [
             'Content-Type' => 'application/octet-stream',
-            'Content-Length' => (string) filesize($path),
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, no-transform',
             'X-Accel-Buffering' => 'no',
         ]);
     }
