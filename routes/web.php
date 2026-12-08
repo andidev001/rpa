@@ -169,20 +169,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/dt/report-sales', [DataTableController::class, 'reportSales'])->name('dt.report-sales');
     });
 
-    // === PERSETUJUAN PERUBAHAN, PENGATURAN & BACKUP: Khusus Super Admin (Owner / CEO) ===
-    Route::middleware('role:super_admin')->group(function () {
-        Route::post('/persetujuan/{approval}/setujui', [ChangeApprovalController::class, 'approve'])->name('approvals.approve');
-        Route::post('/persetujuan/{approval}/tolak', [ChangeApprovalController::class, 'reject'])->name('approvals.reject');
-
+    // === PENGATURAN OPERASIONAL (Identitas, Produk, Lokasi, Backup): Super Admin & Admin (Edit/Hapus wajib persetujuan Super Admin) ===
+    Route::middleware(['role:admin', 'approval'])->group(function () {
         Route::get('/pengaturan', [SettingsController::class, 'index'])->name('settings.index');
         Route::get('/pengaturan/aplikasi', [SettingsController::class, 'app'])->name('settings.app');
         Route::put('/pengaturan/aplikasi', [SettingsController::class, 'updateApp'])->name('settings.app.update');
-
-        Route::get('/pengaturan/pengguna', [SettingsController::class, 'users'])->name('settings.users');
-        Route::post('/pengaturan/pengguna', [SettingsController::class, 'storeUser'])->name('settings.users.store');
-        Route::put('/pengaturan/pengguna/{user}', [SettingsController::class, 'updateUser'])->name('settings.users.update');
-        Route::patch('/pengaturan/pengguna/{user}/role', [SettingsController::class, 'updateUserRole'])->name('settings.users.role');
-        Route::delete('/pengaturan/pengguna/{user}', [SettingsController::class, 'destroyUser'])->name('settings.users.destroy');
 
         Route::get('/pengaturan/produk', [SettingsController::class, 'products'])->name('settings.products');
         Route::patch('/pengaturan/produk/{product}', [SettingsController::class, 'updateProductPrice'])->name('settings.products.update');
@@ -203,9 +194,21 @@ Route::middleware('auth')->group(function () {
         Route::post('/pengaturan/backup/restore-upload', [BackupRestoreController::class, 'restoreFromUpload'])->name('settings.backup.restore-upload');
         Route::delete('/pengaturan/backup/{filename}', [BackupRestoreController::class, 'destroy'])->name('settings.backup.destroy');
 
-        Route::get('/dt/settings-users', [DataTableController::class, 'settingsUsers'])->name('dt.settings-users');
         Route::get('/dt/settings-products', [DataTableController::class, 'settingsProducts'])->name('dt.settings-products');
         Route::get('/dt/settings-locations', [DataTableController::class, 'settingsLocations'])->name('dt.settings-locations');
         Route::get('/dt/settings-backups', [BackupRestoreController::class, 'datatable'])->name('dt.settings-backups');
+    });
+
+    // === PERSETUJUAN & PENGGUNA/HAK AKSES: Khusus Super Admin (Owner / CEO) ===
+    Route::middleware('role:super_admin')->group(function () {
+        Route::post('/persetujuan/{approval}/setujui', [ChangeApprovalController::class, 'approve'])->name('approvals.approve');
+        Route::post('/persetujuan/{approval}/tolak', [ChangeApprovalController::class, 'reject'])->name('approvals.reject');
+
+        Route::get('/pengaturan/pengguna', [SettingsController::class, 'users'])->name('settings.users');
+        Route::post('/pengaturan/pengguna', [SettingsController::class, 'storeUser'])->name('settings.users.store');
+        Route::put('/pengaturan/pengguna/{user}', [SettingsController::class, 'updateUser'])->name('settings.users.update');
+        Route::patch('/pengaturan/pengguna/{user}/role', [SettingsController::class, 'updateUserRole'])->name('settings.users.role');
+        Route::delete('/pengaturan/pengguna/{user}', [SettingsController::class, 'destroyUser'])->name('settings.users.destroy');
+        Route::get('/dt/settings-users', [DataTableController::class, 'settingsUsers'])->name('dt.settings-users');
     });
 });

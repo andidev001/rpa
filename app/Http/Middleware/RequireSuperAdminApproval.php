@@ -106,6 +106,12 @@ class RequireSuperAdminApproval
             'deliveries' => 'Pengiriman & Surat Jalan',
             'finance' => str_contains($routeName, 'tax') ? 'Keuangan (Pajak)' : 'Keuangan (Biaya Operasional)',
             'cashbook' => 'Buku Kas Umum',
+            'settings' => match (true) {
+                str_contains($routeName, 'products') => 'Pengaturan (Harga & Produk)',
+                str_contains($routeName, 'locations') => 'Pengaturan (Lokasi Penyimpanan)',
+                str_contains($routeName, 'backup') => 'Pengaturan (Backup & Restore)',
+                default => 'Pengaturan (Identitas Aplikasi)',
+            },
             default => trim($path, '/') ?: 'Operasional',
         };
     }

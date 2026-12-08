@@ -131,7 +131,7 @@
                         ],
                     ];
                     $canReports = $canRole(['admin', 'kasir']);
-                    $canSettings = $userRole === 'super_admin';
+                    $canSettings = $canRole(['admin']);
                     $reportsOpen = request()->routeIs('reports.*');
                     $reportsSubmenu = [
                         ['label' => 'Laporan Harian', 'route' => 'reports.harian', 'match' => 'reports.harian'],
@@ -139,13 +139,13 @@
                         ['label' => 'Laporan Tahunan', 'route' => 'reports.tahunan', 'match' => 'reports.tahunan'],
                     ];
                     $settingsOpen = request()->routeIs('settings.*');
-                    $settingsSubmenu = [
-                        ['label' => 'Identitas Aplikasi', 'route' => 'settings.app', 'match' => 'settings.app'],
-                        ['label' => 'Pengguna & Hak Akses', 'route' => 'settings.users', 'match' => 'settings.users'],
-                        ['label' => 'Harga & Satuan Produk', 'route' => 'settings.products', 'match' => 'settings.products'],
-                        ['label' => 'Lokasi Penyimpanan', 'route' => 'settings.locations', 'match' => 'settings.locations'],
-                        ['label' => 'Backup & Restore', 'route' => 'settings.backup', 'match' => 'settings.backup'],
-                    ];
+                    $settingsSubmenu = array_values(array_filter([
+                        ['label' => 'Identitas Aplikasi', 'route' => 'settings.app', 'match' => 'settings.app', 'show' => true],
+                        ['label' => 'Pengguna & Hak Akses', 'route' => 'settings.users', 'match' => 'settings.users', 'show' => $userRole === 'super_admin'],
+                        ['label' => 'Harga & Satuan Produk', 'route' => 'settings.products', 'match' => 'settings.products', 'show' => true],
+                        ['label' => 'Lokasi Penyimpanan', 'route' => 'settings.locations', 'match' => 'settings.locations', 'show' => true],
+                        ['label' => 'Backup & Restore', 'route' => 'settings.backup', 'match' => 'settings.backup', 'show' => true],
+                    ], fn ($s) => $s['show']));
                 @endphp
 
                 @foreach($menuGroups as $group)

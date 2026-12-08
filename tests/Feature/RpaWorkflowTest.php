@@ -138,9 +138,23 @@ class RpaWorkflowTest extends TestCase
             ['name' => 'Staf Admin Test', 'role' => 'admin', 'password' => bcrypt('password')]
         );
 
-        // Staf admin tidak bisa akses Pengaturan, namun bisa memantau Status Pengajuan miliknya sendiri
-        $this->actingAs($staffAdmin)->getJson('/pengaturan/aplikasi')->assertStatus(403);
+        // Staf admin tidak bisa akses Pengguna & Hak Akses (khusus Super Admin), tapi bisa buka Pengaturan Produk & Status Pengajuan
+        $this->actingAs($staffAdmin)->getJson('/pengaturan/pengguna')->assertStatus(403);
+        $this->actingAs($staffAdmin)->get('/pengaturan/produk')->assertStatus(200);
         $this->actingAs($staffAdmin)->get('/persetujuan')->assertStatus(200)->assertSee('Status Pengajuan');
+
+        // Staf admin ubah harga produk -> wajib persetujuan Super Admin
+        $prod = \App\Models\Product::firstOrFail();
+        $origPrice = (float) $prod->default_price;
+        $prodEditResp = $this->actingAs($staffAdmin)->patchJson("/pengaturan/produk/{$prod->id}", [
+            'name' => $prod->name,
+            'category' => $prod->category,
+            'default_price' => $origPrice + 5000,
+            'unit' => $prod->unit,
+        ])->assertStatus(200)->assertJson(['status' => 'pending_approval']);
+        $prod->refresh();
+        $this->assertEquals($origPrice, (float) $prod->default_price);
+        \App\Models\ChangeApproval::where('id', $prodEditResp->json('approval_id'))->delete();
 
         // 1. Staf admin boleh input data baru langsung
         $this->actingAs($staffAdmin)->postJson('/buku-kas-umum', [
