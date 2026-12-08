@@ -9,9 +9,9 @@
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
     <div class="card-soft p-5 flex items-center justify-between gap-4">
         <div>
-            <span class="text-[11px] font-medium text-slate-400">Ukuran Database Aktif</span>
+            <span class="text-[11px] font-medium text-slate-400">Ukuran Database Aktif ({{ $dbDriverLabel }})</span>
             <p class="mt-1 text-xl font-bold text-slate-800">{{ $dbSizeLabel }}</p>
-            <p class="mt-0.5 text-[11px] text-slate-400">Mode streaming (hemat RAM & anti timeout)</p>
+            <p class="mt-0.5 text-[11px] text-slate-400">Mode streaming format <code>{{ $backupExt }}</code> (hemat RAM & anti timeout)</p>
         </div>
         <button type="button" onclick="createBackupStreaming()" class="btn-primary text-xs shrink-0">
             + Buat Backup
@@ -73,11 +73,11 @@
 
         <form id="form-chunk-restore" onsubmit="startChunkedRestore(event)" class="space-y-4">
             <div class="rounded-xl bg-amber-50/80 border border-amber-200/70 px-3.5 py-2.5 text-[11px] text-amber-800 leading-relaxed">
-                <strong>Aman untuk Data Besar:</strong> File dipecah otomatis per 1 MB agar tidak memicu error Nginx (413/504) atau blank. Sistem juga membuat backup pengaman otomatis (<code>pre_restore_*.sqlite</code>) sebelum restore.
+                <strong>Aman untuk Data Besar:</strong> File dipecah otomatis per 1 MB agar tidak memicu error Nginx (413/504) atau blank. Sistem juga membuat backup pengaman otomatis (<code>pre_restore_*{{ $backupExt }}</code>) sebelum restore.
             </div>
             <div>
-                <label class="label-soft">Pilih File Backup (.sqlite)</label>
-                <input type="file" id="restore_file_input" accept=".sqlite,.db" required
+                <label class="label-soft">Pilih File Backup ({{ $backupExt }})</label>
+                <input type="file" id="restore_file_input" accept="{{ $backupExt === '.sql' ? '.sql' : '.sqlite,.db' }}" required
                        class="block w-full text-xs text-slate-500 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-slate-200 file:text-xs file:font-medium file:bg-slate-50 file:text-slate-700 hover:file:bg-slate-100 cursor-pointer">
             </div>
 
@@ -154,7 +154,7 @@ window.startChunkedRestore = async (e) => {
     const input = document.getElementById('restore_file_input');
     const file = input?.files?.[0];
     if (!file) {
-        notifyError('Pilih file backup (.sqlite) terlebih dahulu.');
+        notifyError('Pilih file backup ({{ $backupExt }}) terlebih dahulu.');
         return;
     }
 

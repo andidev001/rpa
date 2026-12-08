@@ -8,6 +8,18 @@ use Yajra\DataTables\Facades\DataTables;
 
 class BackupRestoreController extends Controller
 {
+    private function isMysql(): bool
+    {
+        $driver = DB::connection()->getDriverName();
+
+        return in_array($driver, ['mysql', 'mariadb'], true);
+    }
+
+    private function backupExt(): string
+    {
+        return $this->isMysql() ? '.sql' : '.sqlite';
+    }
+
     private function backupDir(): string
     {
         $dir = storage_path('app/backups');
@@ -67,18 +79,218 @@ class BackupRestoreController extends Controller
         return number_format($bytes / 1024, 1) . ' KB';
     }
 
+    private function getActiveDbSizeBytes(): int
+    {
+        if ($this->isMysql()) {
+            try {
+                $dbName = DB::connection()->getDatabaseName();
+                $row = DB::selectOne(
+                    'SELECT COALESCE(SUM(data_length + index_length), 0) AS total_bytes FROM information_schema.TABLES WHERE table_schema = ?',
+                    [$dbName]
+                );
+
+                return (int) ($row->total_bytes ?? 0);
+            } catch (\Throwable $e) {
+                return 0;
+            }
+        }
+
+        $dbPath = config('database.connections.sqlite.database');
+
+        return ($dbPath && file_exists($dbPath)) ? (int) filesize($dbPath) : 0;
+    }
+
+    /**
+     * Pure-PHP streaming MySQL/MariaDB backup (no exec/mysqldump needed — works on aaPanel/shared hosting).
+     */
+    private function dumpMysqlToFile(string $targetPath): void
+    {
+        $fp = @fopen($targetPath, 'wb');
+        if (!$fp) {
+            throw new \RuntimeException('Tidak dapat membuat file backup di folder storage/app/backups.');
+        }
+
+        try {
+            $pdo = DB::connection()->getPdo();
+            $dbName = DB::connection()->getDatabaseName();
+
+            fwrite($fp, "-- RPA Database Backup (MySQL)\n");
+            fwrite($fp, "-- Database: `{$dbName}`\n");
+            fwrite($fp, "-- Generated: " . now()->toDateTimeString() . "\n\n");
+            fwrite($fp, "SET NAMES utf8mb4;\n");
+            fwrite($fp, "SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';\n");
+            fwrite($fp, "SET FOREIGN_KEY_CHECKS = 0;\n\n");
+
+            $tables = DB::select("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");
+
+            foreach ($tables as $tableRow) {
+                $values = array_values((array) $tableRow);
+                $table = $values[0];
+                $escapedTable = str_replace('`', '``', $table);
+
+                fwrite($fp, "-- ----------------------------\n");
+                fwrite($fp, "-- Table structure for `{$escapedTable}`\n");
+                fwrite($fp, "-- ----------------------------\n");
+                fwrite($fp, "DROP TABLE IF EXISTS `{$escapedTable}`;\n");
+
+                $createRow = (array) DB::selectOne("SHOW CREATE TABLE `{$escapedTable}`");
+                $createSql = $createRow['Create Table'] ?? array_values($createRow)[1] ?? '';
+                fwrite($fp, $createSql . ";\n\n");
+
+                // Stream rows in batches of 100 to keep memory low
+                $batch = [];
+                $columnsSql = null;
+
+                foreach (DB::table($table)->cursor() as $record) {
+                    $rowArr = (array) $record;
+                    if ($columnsSql === null) {
+                        $cols = array_map(fn ($c) => '`' . str_replace('`', '``', $c) . '`', array_keys($rowArr));
+                        $columnsSql = implode(', ', $cols);
+                    }
+
+                    $vals = [];
+                    foreach ($rowArr as $val) {
+                        if ($val === null) {
+                            $vals[] = 'NULL';
+                        } elseif (is_bool($val)) {
+                            $vals[] = $val ? '1' : '0';
+                        } elseif (is_int($val) || is_float($val)) {
+                            $vals[] = (string) $val;
+                        } else {
+                            $vals[] = $pdo->quote((string) $val);
+                        }
+                    }
+
+                    $batch[] = '(' . implode(', ', $vals) . ')';
+
+                    if (count($batch) >= 100) {
+                        fwrite($fp, "INSERT INTO `{$escapedTable}` ({$columnsSql}) VALUES\n" . implode(",\n", $batch) . ";\n");
+                        $batch = [];
+                    }
+                }
+
+                if (!empty($batch)) {
+                    fwrite($fp, "INSERT INTO `{$escapedTable}` ({$columnsSql}) VALUES\n" . implode(",\n", $batch) . ";\n");
+                }
+
+                fwrite($fp, "\n");
+            }
+
+            fwrite($fp, "SET FOREIGN_KEY_CHECKS = 1;\n");
+        } finally {
+            fclose($fp);
+        }
+    }
+
+    /**
+     * Pure-PHP streaming MySQL/MariaDB SQL restore (respects quoted strings & semicolons).
+     */
+    private function restoreMysqlFromFile(string $sourcePath): void
+    {
+        $fp = @fopen($sourcePath, 'rb');
+        if (!$fp) {
+            throw new \RuntimeException('File backup SQL tidak dapat dibaca.');
+        }
+
+        $pdo = DB::connection()->getPdo();
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+
+        try {
+            $statement = '';
+            $inSingleQuote = false;
+            $inDoubleQuote = false;
+            $escaped = false;
+
+            while (($line = fgets($fp)) !== false) {
+                $trimmed = ltrim($line);
+
+                // Skip single-line SQL comments when outside quotes
+                if (!$inSingleQuote && !$inDoubleQuote) {
+                    if ($trimmed === '' || str_starts_with($trimmed, '--') || str_starts_with($trimmed, '#')) {
+                        continue;
+                    }
+                }
+
+                $len = strlen($line);
+                for ($i = 0; $i < $len; $i++) {
+                    $ch = $line[$i];
+                    $statement .= $ch;
+
+                    if ($escaped) {
+                        $escaped = false;
+                        continue;
+                    }
+
+                    if ($ch === '\\' && ($inSingleQuote || $inDoubleQuote)) {
+                        $escaped = true;
+                        continue;
+                    }
+
+                    if ($ch === "'" && !$inDoubleQuote) {
+                        $inSingleQuote = !$inSingleQuote;
+                    } elseif ($ch === '"' && !$inSingleQuote) {
+                        $inDoubleQuote = !$inDoubleQuote;
+                    } elseif ($ch === ';' && !$inSingleQuote && !$inDoubleQuote) {
+                        $sql = trim($statement);
+                        if ($sql !== '' && $sql !== ';') {
+                            $pdo->exec($sql);
+                        }
+                        $statement = '';
+                    }
+                }
+            }
+
+            $remaining = trim($statement);
+            if ($remaining !== '' && $remaining !== ';') {
+                $pdo->exec($remaining);
+            }
+        } finally {
+            fclose($fp);
+            try {
+                $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+            } catch (\Throwable $e) {
+                // Ignore cleanup error
+            }
+        }
+    }
+
+    private function validateUploadedBackup(string $filePath): ?string
+    {
+        if ($this->isMysql()) {
+            $sample = (string) @file_get_contents($filePath, false, null, 0, 4096);
+            if (trim($sample) === '' || str_starts_with($sample, "SQLite format 3\0")) {
+                return 'File tidak valid. Server ini menggunakan MySQL — pastikan file backup berformat .sql yang sah.';
+            }
+            if (!preg_match('/(CREATE\s+TABLE|INSERT\s+INTO|DROP\s+TABLE|SET\s+FOREIGN_KEY_CHECKS|--\s*RPA)/i', $sample)) {
+                return 'Isi file tidak dikenali sebagai backup SQL yang sah.';
+            }
+
+            return null;
+        }
+
+        $header = @file_get_contents($filePath, false, null, 0, 16);
+        if ($header !== "SQLite format 3\0") {
+            return 'File tidak valid. Pastikan file adalah backup database SQLite (.sqlite) yang sah.';
+        }
+
+        return null;
+    }
+
     public function index()
     {
-        $dbPath = config('database.connections.sqlite.database');
-        $dbSizeLabel = ($dbPath && file_exists($dbPath)) ? $this->formatBytes((int) filesize($dbPath)) : '0 KB';
-        $backupCount = count(glob($this->backupDir() . DIRECTORY_SEPARATOR . '*.sqlite') ?: []);
+        $isMysql = $this->isMysql();
+        $dbDriverLabel = $isMysql ? 'MySQL / MariaDB' : 'SQLite';
+        $backupExt = $this->backupExt();
+        $dbSizeLabel = $this->formatBytes($this->getActiveDbSizeBytes());
+        $backupCount = count(glob($this->backupDir() . DIRECTORY_SEPARATOR . '*' . $backupExt) ?: []);
 
-        return view('modules.settings.backup', compact('dbSizeLabel', 'backupCount'));
+        return view('modules.settings.backup', compact('dbSizeLabel', 'backupCount', 'dbDriverLabel', 'backupExt'));
     }
 
     public function datatable()
     {
-        $files = glob($this->backupDir() . DIRECTORY_SEPARATOR . '*.sqlite') ?: [];
+        $ext = $this->backupExt();
+        $files = glob($this->backupDir() . DIRECTORY_SEPARATOR . '*' . $ext) ?: [];
         usort($files, fn ($a, $b) => filemtime($b) <=> filemtime($a));
 
         $rows = collect($files)->map(function ($path) {
@@ -118,12 +330,19 @@ class BackupRestoreController extends Controller
         @ignore_user_abort(true);
 
         try {
+            if ($this->isMysql()) {
+                $filename = 'backup_rpa_' . now()->format('Ymd_His') . '.sql';
+                $target = $this->backupDir() . DIRECTORY_SEPARATOR . $filename;
+                $this->dumpMysqlToFile($target);
+
+                return $this->respondOk($request, 'Backup database MySQL ' . $filename . ' berhasil dibuat.', 'settings.backup');
+            }
+
             $dbPath = config('database.connections.sqlite.database');
             if (!$dbPath || !file_exists($dbPath)) {
                 return response()->json(['message' => 'File database SQLite tidak ditemukan.'], 422);
             }
 
-            // Flush WAL into main SQLite file if WAL mode is active
             try {
                 DB::statement('PRAGMA wal_checkpoint(TRUNCATE)');
             } catch (\Throwable $e) {
@@ -149,10 +368,10 @@ class BackupRestoreController extends Controller
 
         $safe = $this->sanitizeFilename($filename);
         $path = $this->backupDir() . DIRECTORY_SEPARATOR . $safe;
+        $validExt = str_ends_with($safe, '.sqlite') || str_ends_with($safe, '.sql');
 
-        abort_unless(file_exists($path) && str_ends_with($safe, '.sqlite'), 404);
+        abort_unless(file_exists($path) && $validExt, 404);
 
-        // Streamed download in 1MB chunks -> prevents Nginx timeout & PHP memory limit on large DBs
         return response()->streamDownload(function () use ($path) {
             $handle = fopen($path, 'rb');
             if ($handle) {
@@ -176,9 +395,10 @@ class BackupRestoreController extends Controller
 
         $safe = $this->sanitizeFilename($filename);
         $source = $this->backupDir() . DIRECTORY_SEPARATOR . $safe;
+        $ext = $this->backupExt();
 
-        if (!file_exists($source) || !str_ends_with($safe, '.sqlite')) {
-            return response()->json(['message' => 'File backup tidak ditemukan.'], 404);
+        if (!file_exists($source) || !str_ends_with($safe, $ext)) {
+            return response()->json(['message' => 'File backup tidak ditemukan atau format tidak sesuai koneksi database aktif (' . $ext . ').'], 404);
         }
 
         return $this->performRestore($request, $source, $safe);
@@ -197,7 +417,7 @@ class BackupRestoreController extends Controller
             'chunk_index' => 'required|integer|min:0',
             'total_chunks' => 'required|integer|min:1',
             'original_name' => 'required|string|max:180',
-            'chunk' => 'required|file|max:2048', // maks 2MB per potongan
+            'chunk' => 'required|file|max:2048',
         ]);
 
         try {
@@ -219,7 +439,6 @@ class BackupRestoreController extends Controller
             fclose($in);
             fclose($out);
 
-            // Jika belum potongan terakhir, kembalikan status lanjut
             if ($chunkIndex + 1 < $totalChunks) {
                 return response()->json([
                     'status' => 'chunk_ok',
@@ -228,13 +447,10 @@ class BackupRestoreController extends Controller
                 ]);
             }
 
-            // Potongan terakhir diterima -> validasi header SQLite 3
-            $header = file_get_contents($tempFile, false, null, 0, 16);
-            if ($header !== "SQLite format 3\0") {
+            $validationError = $this->validateUploadedBackup($tempFile);
+            if ($validationError !== null) {
                 @unlink($tempFile);
-                return response()->json([
-                    'message' => 'File tidak valid. Pastikan file adalah backup database SQLite (.sqlite) yang sah.',
-                ], 422);
+                return response()->json(['message' => $validationError], 422);
             }
 
             $response = $this->performRestore($request, $tempFile, $this->sanitizeFilename($validated['original_name']));
@@ -251,20 +467,19 @@ class BackupRestoreController extends Controller
         @set_time_limit(0);
         @ignore_user_abort(true);
 
+        $ext = $this->backupExt();
         $request->validate([
             'backup_file' => 'required|file|max:51200',
         ], [
-            'backup_file.required' => 'Pilih file backup (.sqlite) terlebih dahulu.',
+            'backup_file.required' => 'Pilih file backup (' . $ext . ') terlebih dahulu.',
         ]);
 
         $file = $request->file('backup_file');
         $tempPath = $file->getRealPath();
 
-        $header = file_get_contents($tempPath, false, null, 0, 16);
-        if ($header !== "SQLite format 3\0") {
-            return response()->json([
-                'message' => 'File tidak valid. Pastikan file adalah backup database SQLite (.sqlite) yang sah.',
-            ], 422);
+        $validationError = $this->validateUploadedBackup($tempPath);
+        if ($validationError !== null) {
+            return response()->json(['message' => $validationError], 422);
         }
 
         return $this->performRestore($request, $tempPath, $file->getClientOriginalName());
@@ -274,8 +489,9 @@ class BackupRestoreController extends Controller
     {
         $safe = $this->sanitizeFilename($filename);
         $path = $this->backupDir() . DIRECTORY_SEPARATOR . $safe;
+        $validExt = str_ends_with($safe, '.sqlite') || str_ends_with($safe, '.sql');
 
-        if (file_exists($path) && str_ends_with($safe, '.sqlite')) {
+        if (file_exists($path) && $validExt) {
             @unlink($path);
         }
 
@@ -285,12 +501,21 @@ class BackupRestoreController extends Controller
     private function performRestore(Request $request, string $sourcePath, string $label)
     {
         try {
+            if ($this->isMysql()) {
+                // Buat backup pengaman otomatis sebelum restore
+                $safety = $this->backupDir() . DIRECTORY_SEPARATOR . 'pre_restore_' . now()->format('Ymd_His') . '.sql';
+                $this->dumpMysqlToFile($safety);
+
+                $this->restoreMysqlFromFile($sourcePath);
+
+                return $this->respondOk($request, 'Database MySQL berhasil di-restore dari ' . $label . '.');
+            }
+
             $dbPath = config('database.connections.sqlite.database');
             if (!$dbPath) {
                 return response()->json(['message' => 'Koneksi database SQLite tidak dikonfigurasi.'], 422);
             }
 
-            // Backup pengaman otomatis via streamCopy sebelum restore
             if (file_exists($dbPath)) {
                 $safety = $this->backupDir() . DIRECTORY_SEPARATOR . 'pre_restore_' . now()->format('Ymd_His') . '.sqlite';
                 $this->streamCopy($dbPath, $safety);
