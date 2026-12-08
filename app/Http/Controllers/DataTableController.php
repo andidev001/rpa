@@ -226,7 +226,7 @@ class DataTableController extends Controller
 
     public function productionWeighings()
     {
-        $query = ProductionWeighing::with(['purchase.supplier', 'outputs.product'])->select('production_weighings.*');
+        $query = ProductionWeighing::with(['purchase.supplier', 'purchase.weighingInspection', 'outputs.product'])->select('production_weighings.*');
 
         return DataTables::eloquent($query)
             ->addColumn('batch_info', fn ($pw) => '<p class="font-mono font-semibold text-slate-800">' . e($pw->purchase->batch_code) . '</p><p class="text-[11px] text-slate-400">' . $pw->weighed_at->format('d M Y, H:i') . ' · ' . e($pw->weighed_by) . '</p>')
@@ -237,11 +237,19 @@ class DataTableController extends Controller
             ->editColumn('total_output_kg', fn ($pw) => '<strong class="text-emerald-700">' . number_format($pw->total_output_kg, 1) . ' kg</strong><span class="block text-[10px] text-slate-400">Susut: ' . number_format($pw->waste_weight_kg, 1) . ' kg</span>')
             ->editColumn('yield_percent', fn ($pw) => '<span class="badge-soft bg-emerald-50 text-emerald-700 font-bold">' . $pw->yield_percent . '%</span>')
             ->addColumn('action', function ($pw) {
+                $baseWeight = (float) ($pw->purchase->weighingInspection->reweighed_kg ?? $pw->purchase->total_weight_kg ?? 0);
                 $edit = $this->editBtn('editProduction', route('production-weighings.update', $pw), [
                     'batch_code' => $pw->purchase->batch_code,
+                    'base_weight_kg' => $baseWeight,
                     'weighed_at' => $pw->weighed_at->format('Y-m-d\TH:i'),
+                    'storage_location_id' => $pw->storage_location_id,
                     'weighed_by' => $pw->weighed_by,
                     'notes' => $pw->notes,
+                    'outputs' => $pw->outputs->map(fn ($o) => [
+                        'product_id' => $o->product_id,
+                        'storage_location_id' => $o->storage_location_id,
+                        'weight_kg' => (float) $o->weight_kg,
+                    ])->values()->all(),
                 ]);
                 $del = $this->deleteBtn(route('production-weighings.destroy', $pw), 'Hapus Hasil Produksi?', 'Stok gudang akan dikurangi kembali dan status batch kembali ke Diolah.', true);
                 return '<div class="flex items-center justify-end gap-1.5">' . $edit . $del . '</div>';

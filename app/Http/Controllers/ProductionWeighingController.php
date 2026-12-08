@@ -11,6 +11,7 @@ use App\Models\StockMovement;
 use App\Models\StorageLocation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ProductionWeighingController extends Controller
 {
@@ -109,11 +110,102 @@ class ProductionWeighingController extends Controller
     {
         $validated = $request->validate([
             'weighed_at' => 'required|date',
+            'storage_location_id' => 'nullable|exists:storage_locations,id',
             'weighed_by' => 'required|string|max:100',
             'notes' => 'nullable|string',
+            'outputs' => 'nullable|array',
+            'outputs.*.product_id' => 'required_with:outputs|exists:products,id',
+            'outputs.*.storage_location_id' => 'nullable|exists:storage_locations,id',
+            'outputs.*.weight_kg' => 'nullable|numeric|min:0',
         ]);
 
-        $weighing->update($validated);
+        if ($request->has('outputs')) {
+            $validOutputs = collect($validated['outputs'] ?? [])->filter(
+                fn ($row) => isset($row['weight_kg']) && (float) $row['weight_kg'] > 0
+            );
+
+            if ($validOutputs->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'outputs' => 'Masukkan minimal satu berat hasil produksi lebih dari 0 kg.',
+                ]);
+            }
+
+            DB::transaction(function () use ($weighing, $validated, $validOutputs) {
+                $weighing->load('outputs', 'purchase.weighingInspection');
+                $purchase = $weighing->purchase;
+                $mainLocationId = $validated['storage_location_id'] ?: $weighing->storage_location_id;
+
+                // Kembalikan stok dari rincian hasil sebelumnya
+                foreach ($weighing->outputs as $oldOut) {
+                    $oldStock = Stock::where('product_id', $oldOut->product_id)
+                        ->where('storage_location_id', $oldOut->storage_location_id)
+                        ->first();
+                    if ($oldStock) {
+                        $oldStock->decrement('quantity_kg', min((float) $oldStock->quantity_kg, (float) $oldOut->weight_kg));
+                    }
+                }
+
+                // Hapus catatan pergerakan stok & rincian lama
+                StockMovement::where('reference_type', 'ProductionWeighing')
+                    ->where('reference_id', $weighing->id)
+                    ->delete();
+                $weighing->outputs()->delete();
+
+                // Hitung ulang total bersih, rendemen, dan susut
+                $baseWeight = (float) ($purchase->weighingInspection->reweighed_kg ?? $purchase->total_weight_kg);
+                $totalOutputKg = round($validOutputs->sum(fn ($r) => (float) $r['weight_kg']), 2);
+                $yieldPercent = $baseWeight > 0 ? round(($totalOutputKg / $baseWeight) * 100, 2) : 0;
+                $wasteWeightKg = max(0, round($baseWeight - $totalOutputKg, 2));
+
+                $weighing->update([
+                    'weighed_at' => $validated['weighed_at'],
+                    'storage_location_id' => $mainLocationId,
+                    'weighed_by' => $validated['weighed_by'],
+                    'notes' => $validated['notes'] ?? null,
+                    'total_output_kg' => $totalOutputKg,
+                    'yield_percent' => $yieldPercent,
+                    'waste_weight_kg' => $wasteWeightKg,
+                ]);
+
+                // Simpan rincian baru & sinkronisasi stok gudang
+                foreach ($validOutputs as $row) {
+                    $locId = !empty($row['storage_location_id']) ? $row['storage_location_id'] : $mainLocationId;
+                    $qty = (float) $row['weight_kg'];
+
+                    ProductionOutput::create([
+                        'production_weighing_id' => $weighing->id,
+                        'product_id' => $row['product_id'],
+                        'storage_location_id' => $locId,
+                        'weight_kg' => $qty,
+                    ]);
+
+                    $stock = Stock::firstOrCreate(
+                        ['product_id' => $row['product_id'], 'storage_location_id' => $locId],
+                        ['quantity_kg' => 0, 'min_stock_kg' => 25]
+                    );
+                    $stock->increment('quantity_kg', $qty);
+
+                    StockMovement::create([
+                        'product_id' => $row['product_id'],
+                        'storage_location_id' => $locId,
+                        'type' => 'masuk',
+                        'quantity_kg' => $qty,
+                        'reference_type' => 'ProductionWeighing',
+                        'reference_id' => $weighing->id,
+                        'notes' => 'Otomatis dari produksi batch ' . $purchase->batch_code . ' (diperbarui)',
+                        'moved_at' => $validated['weighed_at'],
+                    ]);
+                }
+            });
+
+            return $this->respondOk($request, 'Hasil produksi berhasil diperbarui dan stok gudang telah disinkronkan otomatis.');
+        }
+
+        $weighing->update([
+            'weighed_at' => $validated['weighed_at'],
+            'weighed_by' => $validated['weighed_by'],
+            'notes' => $validated['notes'] ?? null,
+        ]);
 
         return $this->respondOk($request, 'Data hasil produksi berhasil diperbarui.');
     }

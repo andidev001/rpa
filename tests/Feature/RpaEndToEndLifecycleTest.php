@@ -124,6 +124,29 @@ class RpaEndToEndLifecycleTest extends TestCase
             ->value('quantity_kg');
         $this->assertEquals(round($stockBefore + 150, 2), round($stockAfterProd, 2));
 
+        // 5b. Edit Hasil Produksi (ubah berat 150 -> 145 kg & cek sinkronisasi stok)
+        $weighing = \App\Models\ProductionWeighing::where('live_bird_purchase_id', $purchase->id)->firstOrFail();
+        $this->actingAs($user)->putJson('/penimbangan-produksi/' . $weighing->id, [
+            'weighed_at' => now()->format('Y-m-d H:i:s'),
+            'storage_location_id' => $location->id,
+            'weighed_by' => 'Petugas Test Edit',
+            'notes' => 'Koreksi timbangan',
+            'outputs' => [
+                [
+                    'product_id' => $product->id,
+                    'storage_location_id' => $location->id,
+                    'weight_kg' => 145,
+                ],
+            ],
+        ])->assertStatus(200);
+
+        $weighing->refresh();
+        $this->assertEquals(145.0, (float) $weighing->total_output_kg);
+        $stockAfterEdit = (float) Stock::where('product_id', $product->id)
+            ->where('storage_location_id', $location->id)
+            ->value('quantity_kg');
+        $this->assertEquals(round($stockBefore + 145, 2), round($stockAfterEdit, 2));
+
         // 7. Penjualan & Pengiriman (DP -> Kasir Pelunasan -> Surat Jalan PDF)
         $orderNo = 'SO-E2E-' . now()->format('His');
         $this->actingAs($user)->postJson('/penjualan-pengiriman', [
@@ -155,7 +178,7 @@ class RpaEndToEndLifecycleTest extends TestCase
         $stockAfterSale = (float) Stock::where('product_id', $product->id)
             ->where('storage_location_id', $location->id)
             ->value('quantity_kg');
-        $this->assertEquals(round($stockAfterProd - 25, 2), round($stockAfterSale, 2));
+        $this->assertEquals(round($stockAfterEdit - 25, 2), round($stockAfterSale, 2));
 
         // Kasir: pelunasan sisa Rp 500.000
         $this->actingAs($user)->postJson('/kasir/pembayaran', [
