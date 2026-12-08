@@ -39,6 +39,48 @@
     </div>
 </div>
 
+@if($dashCan(['admin', 'kasir']) && isset($overdueUnpaidOrders) && $overdueUnpaidOrders->isNotEmpty())
+<!-- Pengingat Tagihan Belum Lunas (>= 1 Hari Setelah Dikirim) -->
+<div class="rounded-2xl border border-rose-200/80 bg-gradient-to-r from-[#FFF5F5] via-[#FFF9F2] to-[#FFFDF5] p-4 shadow-soft">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-rose-100">
+        <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+                </svg>
+            </span>
+            <div>
+                <h3 class="text-xs font-bold text-rose-900">
+                    Pengingat Pembayaran: {{ $overdueUnpaidOrders->count() }} Tagihan Belum Lunas (≥ 1 Hari Setelah Kirim)
+                </h3>
+                <p class="text-[11px] text-rose-700/80">
+                    Total piutang jatuh tempo: <strong>Rp {{ number_format($overdueUnpaidOrders->sum('remaining_amount'), 0, ',', '.') }}</strong> · Notifikasi otomatis hilang setelah dilunasi di Kasir.
+                </p>
+            </div>
+        </div>
+        <a href="{{ route('cashier.index') }}" data-spa class="btn-primary text-xs shrink-0">Proses di Kasir →</a>
+    </div>
+    <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        @foreach($overdueUnpaidOrders->take(6) as $ov)
+            <div class="rounded-xl bg-white/90 border border-rose-100 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-xs font-semibold text-slate-800 truncate">{{ $ov->customer->name ?? '-' }}</p>
+                    <p class="text-[10px] text-slate-400 font-mono">{{ $ov->order_number }} · Lewat <strong class="text-rose-600">{{ $ov->days_overdue }} hari</strong></p>
+                </div>
+                <div class="text-right shrink-0">
+                    <p class="text-xs font-bold text-amber-800">Rp {{ number_format($ov->remaining_amount, 0, ',', '.') }}</p>
+                    <button type="button"
+                            onclick="openPdfModal('{{ route('pdf.invoice', $ov) }}', 'Invoice — {{ $ov->order_number }}')"
+                            class="text-[10px] font-semibold text-sky-600 hover:underline">
+                        Cetak Invoice
+                    </button>
+                </div>
+            </div>
+        @endforeach
+    </div>
+</div>
+@endif
+
 <!-- 4 Executive KPI Cards -->
 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
     <!-- KPI 1: Ayam Hidup Masuk -->

@@ -260,6 +260,12 @@ class RpaEndToEndLifecycleTest extends TestCase
             ->value('quantity_kg');
         $this->assertEquals(round($stockBeforeRet, 2), round($stockAfterDelRet, 2));
 
+        // Notifikasi Lonceng Tagihan Belum Lunas (>= 1 hari setelah kirim)
+        $this->actingAs($user)
+            ->getJson('/notifikasi/tagihan-belum-lunas')
+            ->assertStatus(200)
+            ->assertJsonStructure(['count', 'total_remaining', 'items']);
+
         // Yajra Search test (ensure no SQL errors on searchable relationship columns)
         $this->actingAs($user)
             ->getJson('/dt/stocks?draw=1&start=0&length=10&search[value]=Karkas')

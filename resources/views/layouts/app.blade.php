@@ -263,13 +263,86 @@
                             <p id="spa-page-subtitle" class="text-[11px] text-slate-400 truncate">@yield('page_subtitle', 'Ringkasan operasional Rumah Potong Ayam')</p>
                         </div>
                     </div>
-                    <div class="hidden sm:flex items-center gap-2 shrink-0">
-                        @if($canRole(['admin', 'operator']))
-                            <a href="{{ route('purchases.index') }}" data-spa class="btn-soft-sky">+ Beli Ayam</a>
-                        @endif
+                    <div class="flex items-center gap-2 shrink-0">
                         @if($canRole(['admin', 'kasir']))
-                            <a href="{{ route('sales.index') }}" data-spa class="btn-soft-emerald">+ Penjualan</a>
+                            <!-- Lonceng Pengingat Tagihan Belum Lunas (>= 1 Hari Setelah Kirim) -->
+                            @php $overdueCount = isset($overdueBills) ? $overdueBills->count() : 0; @endphp
+                            <div class="relative" id="due-bell-wrap">
+                                <button type="button" id="due-bell-btn" onclick="toggleDueBell()"
+                                        title="Pengingat Tagihan Belum Lunas"
+                                        class="relative p-2 rounded-xl border border-slate-200/80 bg-white hover:bg-amber-50/70 text-slate-600 hover:text-amber-800 transition-colors">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+                                    </svg>
+                                    <span id="due-bell-badge"
+                                          class="{{ $overdueCount > 0 ? '' : 'hidden' }} absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                                        {{ $overdueCount }}
+                                    </span>
+                                </button>
+
+                                <!-- Dropdown Daftar Tagihan Belum Lunas -->
+                                <div id="due-bell-dropdown"
+                                     class="hidden absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white border border-slate-200/80 shadow-xl z-50 overflow-hidden">
+                                    <div class="px-4 py-3 bg-amber-50/70 border-b border-amber-100 flex items-center justify-between gap-2">
+                                        <div>
+                                            <p class="text-xs font-bold text-slate-800">Pengingat Tagihan Belum Lunas</p>
+                                            <p class="text-[10px] text-slate-500">Lewat ≥ 1 hari setelah dikirim · hilang otomatis jika lunas</p>
+                                        </div>
+                                        <span id="due-bell-count-pill" class="badge-soft bg-rose-100 text-rose-700 font-bold text-[10px]">
+                                            {{ $overdueCount }} tagihan
+                                        </span>
+                                    </div>
+                                    <div id="due-bell-list" class="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                                        @forelse($overdueBills ?? [] as $bill)
+                                            <div class="px-4 py-3 hover:bg-slate-50/80 transition-colors">
+                                                <div class="flex items-start justify-between gap-2">
+                                                    <div class="min-w-0">
+                                                        <p class="text-xs font-semibold text-slate-800 truncate">{{ $bill->customer->name ?? '-' }}</p>
+                                                        <p class="text-[10px] text-slate-400 font-mono">{{ $bill->order_number }} · Kirim {{ $bill->sent_date_label }}</p>
+                                                    </div>
+                                                    <span class="badge-soft bg-rose-50 text-rose-700 text-[10px] font-bold shrink-0">
+                                                        Lewat {{ $bill->days_overdue }} hari
+                                                    </span>
+                                                </div>
+                                                <div class="mt-2 flex items-center justify-between gap-2">
+                                                    <span class="text-xs font-bold text-amber-800">
+                                                        Sisa: Rp {{ number_format($bill->remaining_amount, 0, ',', '.') }}
+                                                    </span>
+                                                    <div class="flex items-center gap-1.5">
+                                                        <button type="button"
+                                                                onclick="closeDueBell(); openPdfModal('{{ route('pdf.invoice', $bill) }}', 'Invoice — {{ $bill->order_number }}')"
+                                                                class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 text-[10px] font-semibold">
+                                                            Invoice
+                                                        </button>
+                                                        <a href="{{ route('cashier.index') }}" data-spa onclick="closeDueBell()"
+                                                           class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[10px] font-semibold">
+                                                            Bayar →
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        @empty
+                                            <div class="px-4 py-6 text-center">
+                                                <p class="text-xs font-medium text-emerald-700">Semua tagihan yang sudah dikirim telah lunas!</p>
+                                            </div>
+                                        @endforelse
+                                    </div>
+                                    <div class="px-4 py-2.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                                        <span class="text-slate-500">Total Piutang Lewat 1+ Hari</span>
+                                        <a href="{{ route('cashier.index') }}" data-spa onclick="closeDueBell()" class="font-semibold text-emerald-700 hover:underline">Buka Kasir →</a>
+                                    </div>
+                                </div>
+                            </div>
                         @endif
+
+                        <div class="hidden sm:flex items-center gap-2 shrink-0">
+                            @if($canRole(['admin', 'operator']))
+                                <a href="{{ route('purchases.index') }}" data-spa class="btn-soft-sky">+ Beli Ayam</a>
+                            @endif
+                            @if($canRole(['admin', 'kasir']))
+                                <a href="{{ route('sales.index') }}" data-spa class="btn-soft-emerald">+ Penjualan</a>
+                            @endif
+                        </div>
                     </div>
                 </div>
             </header>
@@ -499,6 +572,9 @@
 
             reloadTables() {
                 this.tables.forEach(t => t.ajax.reload(null, false));
+                if (typeof window.refreshDueBillBell === 'function') {
+                    window.refreshDueBillBell();
+                }
             },
 
             updateActiveNav(currentUrl) {
@@ -600,6 +676,9 @@
                     }
                     this.updateActiveNav(url);
                     this.initTables();
+                    if (typeof window.refreshDueBillBell === 'function') {
+                        window.refreshDueBillBell();
+                    }
 
                     // Close mobile sidebar if open
                     const sb = document.getElementById('sidebar');
@@ -750,6 +829,71 @@
                     notifyError('Gagal terhubung ke server.');
                 }
             });
+        };
+
+        window.toggleDueBell = () => {
+            const dd = document.getElementById('due-bell-dropdown');
+            if (!dd) return;
+            dd.classList.toggle('hidden');
+            if (!dd.classList.contains('hidden')) {
+                window.refreshDueBillBell();
+            }
+        };
+
+        window.closeDueBell = () => {
+            document.getElementById('due-bell-dropdown')?.classList.add('hidden');
+        };
+
+        document.addEventListener('click', (e) => {
+            const wrap = document.getElementById('due-bell-wrap');
+            if (wrap && !wrap.contains(e.target)) {
+                window.closeDueBell();
+            }
+        });
+
+        window.refreshDueBillBell = async () => {
+            const badge = document.getElementById('due-bell-badge');
+            const list = document.getElementById('due-bell-list');
+            const pill = document.getElementById('due-bell-count-pill');
+            if (!badge || !list) return;
+
+            try {
+                const res = await fetch('{{ route('notifications.due-bills') }}', {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                const count = Number(data.count || 0);
+
+                badge.textContent = count;
+                badge.classList.toggle('hidden', count <= 0);
+                if (pill) pill.textContent = count + ' tagihan';
+
+                if (!data.items || data.items.length === 0) {
+                    list.innerHTML = '<div class="px-4 py-6 text-center"><p class="text-xs font-medium text-emerald-700">Semua tagihan yang sudah dikirim telah lunas!</p></div>';
+                    return;
+                }
+
+                const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+                list.innerHTML = data.items.map(b => `
+                    <div class="px-4 py-3 hover:bg-slate-50/80 transition-colors">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="text-xs font-semibold text-slate-800 truncate">${esc(b.customer_name)}</p>
+                                <p class="text-[10px] text-slate-400 font-mono">${esc(b.order_number)} · Kirim ${esc(b.sent_date_label)}</p>
+                            </div>
+                            <span class="badge-soft bg-rose-50 text-rose-700 text-[10px] font-bold shrink-0">Lewat ${b.days_overdue} hari</span>
+                        </div>
+                        <div class="mt-2 flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-amber-800">Sisa: Rp ${Math.round(b.remaining_amount).toLocaleString('id-ID')}</span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="closeDueBell(); openPdfModal('${esc(b.invoice_url)}', 'Invoice — ${esc(b.order_number)}')" class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 text-[10px] font-semibold">Invoice</button>
+                                <a href="{{ route('cashier.index') }}" data-spa onclick="closeDueBell()" class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[10px] font-semibold">Bayar →</a>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (_) {}
         };
 
         // Initial Boot

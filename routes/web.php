@@ -37,6 +37,7 @@ Route::middleware('auth')->group(function () {
     // 1. Dashboard & Panduan PDF (Semua Role)
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/pdf/panduan', [PdfController::class, 'userGuide'])->name('pdf.user-guide');
+    Route::get('/notifikasi/tagihan-belum-lunas', [DashboardController::class, 'dueNotifications'])->name('notifications.due-bills');
 
     // === HULU & PRODUKSI: Admin & Operator ===
     Route::middleware('role:admin,operator')->group(function () {

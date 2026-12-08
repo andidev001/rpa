@@ -103,6 +103,7 @@ class DashboardController extends Controller
         $rankBy = in_array($request->get('rank_by'), ['amount', 'frequency', 'weight'], true) ? $request->get('rank_by') : 'amount';
         $rankPeriod = in_array($request->get('rank_period'), ['all', 'month', 'year'], true) ? $request->get('rank_period') : 'all';
         $topCustomers = Customer::topRanked($rankBy, $rankPeriod, 5);
+        $overdueUnpaidOrders = SalesOrder::overdueUnpaidAfterDelivery();
 
         return view('dashboard', compact(
             'totalBirdsReceived',
@@ -130,7 +131,28 @@ class DashboardController extends Controller
             'stockChartValues',
             'topCustomers',
             'rankBy',
-            'rankPeriod'
+            'rankPeriod',
+            'overdueUnpaidOrders'
         ));
+    }
+
+    public function dueNotifications()
+    {
+        $orders = SalesOrder::overdueUnpaidAfterDelivery();
+
+        return response()->json([
+            'count' => $orders->count(),
+            'total_remaining' => (float) $orders->sum('remaining_amount'),
+            'items' => $orders->map(fn ($o) => [
+                'id' => $o->id,
+                'order_number' => $o->order_number,
+                'customer_name' => $o->customer->name ?? '-',
+                'payment_status' => $o->payment_status,
+                'remaining_amount' => (float) $o->remaining_amount,
+                'sent_date_label' => $o->sent_date_label,
+                'days_overdue' => $o->days_overdue,
+                'invoice_url' => route('pdf.invoice', $o),
+            ])->values()->all(),
+        ]);
     }
 }
