@@ -82,17 +82,41 @@ class DataTableController extends Controller
             ->make(true);
     }
 
-    public function customers()
+    public function customers(Request $request)
     {
+        $rankBy = in_array($request->get('rank_by'), ['amount', 'frequency', 'weight'], true) ? $request->get('rank_by') : 'amount';
+        $rankPeriod = in_array($request->get('rank_period'), ['all', 'month', 'year'], true) ? $request->get('rank_period') : 'all';
+
+        $ranked = Customer::topRanked($rankBy, $rankPeriod, null);
+        $rankMap = [];
+        foreach ($ranked as $idx => $cust) {
+            $rankMap[$cust->id] = $idx + 1;
+        }
+
         $query = Customer::withCount('salesOrders')
             ->withSum('salesOrders', 'total_amount')
+            ->withSum('salesOrders', 'total_weight_kg')
             ->withSum('salesOrders', 'paid_amount');
 
         return DataTables::eloquent($query)
-            ->editColumn('name', fn ($c) => '<p class="font-semibold text-slate-800">' . e($c->name) . '</p><p class="text-[11px] font-mono text-slate-400">' . e($c->code) . '</p>')
+            ->editColumn('name', function ($c) use ($rankMap) {
+                $rank = $rankMap[$c->id] ?? null;
+                $rankBadge = '';
+                if ($rank === 1) {
+                    $rankBadge = '<span class="inline-flex items-center rounded-md bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold mr-1.5">#1 TOP</span>';
+                } elseif ($rank === 2) {
+                    $rankBadge = '<span class="inline-flex items-center rounded-md bg-slate-200 text-slate-700 px-1.5 py-0.5 text-[10px] font-bold mr-1.5">#2</span>';
+                } elseif ($rank === 3) {
+                    $rankBadge = '<span class="inline-flex items-center rounded-md bg-orange-100 text-orange-800 px-1.5 py-0.5 text-[10px] font-bold mr-1.5">#3</span>';
+                } elseif ($rank !== null) {
+                    $rankBadge = '<span class="inline-flex items-center rounded-md bg-sky-50 text-sky-700 px-1.5 py-0.5 text-[10px] font-semibold mr-1.5">#' . $rank . '</span>';
+                }
+
+                return '<p class="font-semibold text-slate-800 flex items-center flex-wrap">' . $rankBadge . '<span>' . e($c->name) . '</span></p><p class="text-[11px] font-mono text-slate-400">' . e($c->code) . '</p>';
+            })
             ->editColumn('type', fn ($c) => '<span class="badge-soft bg-emerald-50 text-emerald-700">' . ucfirst(e($c->type)) . '</span>')
             ->addColumn('contact', fn ($c) => '<p>' . e($c->phone ?? '-') . '</p><p class="text-[11px] text-slate-400 truncate max-w-[200px]">' . e($c->address ?? '-') . '</p>')
-            ->addColumn('total_spent', fn ($c) => '<p class="font-semibold text-slate-800">Rp ' . number_format($c->sales_orders_sum_total_amount ?? 0, 0, ',', '.') . '</p><p class="text-[11px] text-slate-400">' . $c->sales_orders_count . ' transaksi</p>')
+            ->addColumn('total_spent', fn ($c) => '<p class="font-semibold text-slate-800">Rp ' . number_format($c->sales_orders_sum_total_amount ?? 0, 0, ',', '.') . '</p><p class="text-[11px] text-slate-400">' . $c->sales_orders_count . ' transaksi · ' . number_format($c->sales_orders_sum_total_weight_kg ?? 0, 1) . ' kg</p>')
             ->addColumn('receivables', function ($c) {
                 $rem = max(0, (float) ($c->sales_orders_sum_total_amount ?? 0) - (float) ($c->sales_orders_sum_paid_amount ?? 0));
                 return $rem > 0

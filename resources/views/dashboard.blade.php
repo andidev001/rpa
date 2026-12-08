@@ -350,6 +350,108 @@
         </div>
     </div>
 </div>
+
+<!-- Top 5 Pelanggan Terbaik -->
+@php
+    $canSeeCustomers = in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'kasir'], true);
+    $maxMetric = 1;
+    if ($topCustomers->isNotEmpty()) {
+        $first = $topCustomers->first();
+        $maxMetric = match($rankBy) {
+            'frequency' => max(1, (int) $first->rank_orders_count),
+            'weight' => max(1, (float) $first->rank_total_weight),
+            default => max(1, (float) $first->rank_total_amount),
+        };
+    }
+@endphp
+<div class="card-soft overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-sm font-semibold text-slate-800">Peringkat Top 5 Pelanggan</h2>
+            <p class="text-[11px] text-slate-400">Pelanggan dengan pembelian tertinggi atau paling sering bertransaksi</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <!-- Filter Dasar Ranking -->
+            <div class="inline-flex rounded-xl bg-slate-100/90 p-0.5 text-[11px] font-medium">
+                @foreach(['amount' => 'Terbesar (Rp)', 'frequency' => 'Tersering Beli', 'weight' => 'Terberat (kg)'] as $k => $lbl)
+                    <a href="{{ route('dashboard', ['rank_by' => $k, 'rank_period' => $rankPeriod]) }}" data-spa
+                       class="px-2.5 py-1 rounded-lg transition-all {{ $rankBy === $k ? 'bg-white text-slate-800 shadow-xs font-semibold' : 'text-slate-500 hover:text-slate-700' }}">
+                        {{ $lbl }}
+                    </a>
+                @endforeach
+            </div>
+            <!-- Filter Periode -->
+            <div class="inline-flex rounded-xl bg-slate-100/90 p-0.5 text-[11px] font-medium">
+                @foreach(['all' => 'Semua', 'month' => 'Bulan Ini', 'year' => 'Tahun Ini'] as $p => $lbl)
+                    <a href="{{ route('dashboard', ['rank_by' => $rankBy, 'rank_period' => $p]) }}" data-spa
+                       class="px-2.5 py-1 rounded-lg transition-all {{ $rankPeriod === $p ? 'bg-white text-emerald-700 shadow-xs font-semibold' : 'text-slate-500 hover:text-slate-700' }}">
+                        {{ $lbl }}
+                    </a>
+                @endforeach
+            </div>
+            @if($canSeeCustomers)
+                <a href="{{ route('customers.index', ['rank_by' => $rankBy, 'rank_period' => $rankPeriod]) }}" data-spa
+                   class="text-xs font-medium text-emerald-600 hover:text-emerald-700 hover:underline ml-1">Semua →</a>
+            @endif
+        </div>
+    </div>
+
+    @if($topCustomers->isEmpty())
+        <div class="px-5 py-8 text-center text-xs text-slate-400">
+            Belum ada transaksi pelanggan pada periode yang dipilih.
+        </div>
+    @else
+        <div class="divide-y divide-slate-100">
+            @foreach($topCustomers as $idx => $cust)
+                @php
+                    $rank = $idx + 1;
+                    $badgeCls = match($rank) {
+                        1 => 'bg-amber-100 text-amber-800 border-amber-200',
+                        2 => 'bg-slate-200 text-slate-700 border-slate-300',
+                        3 => 'bg-orange-100 text-orange-800 border-orange-200',
+                        default => 'bg-sky-50 text-sky-700 border-sky-100',
+                    };
+                    $val = match($rankBy) {
+                        'frequency' => (int) $cust->rank_orders_count,
+                        'weight' => (float) $cust->rank_total_weight,
+                        default => (float) $cust->rank_total_amount,
+                    };
+                    $pct = min(100, max(8, round(($val / $maxMetric) * 100)));
+                @endphp
+                <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors">
+                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                        <span class="w-7 h-7 rounded-lg border flex items-center justify-center text-xs font-bold shrink-0 {{ $badgeCls }}">
+                            #{{ $rank }}
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <p class="text-xs font-semibold text-slate-800 truncate">{{ $cust->name }}</p>
+                                <span class="badge-soft bg-emerald-50 text-emerald-700 text-[10px]">{{ ucfirst($cust->type) }}</span>
+                            </div>
+                            <div class="mt-1.5 w-full max-w-xs h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                <div class="h-full rounded-full {{ $rank === 1 ? 'bg-amber-400' : 'bg-emerald-400' }}" style="width: {{ $pct }}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-5 text-right shrink-0">
+                        <div>
+                            <p class="text-xs font-bold {{ $rankBy === 'frequency' ? 'text-sky-700' : 'text-slate-700' }}">{{ number_format($cust->rank_orders_count) }}x</p>
+                            <p class="text-[10px] text-slate-400">Transaksi</p>
+                        </div>
+                        <div>
+                            <p class="text-xs font-bold {{ $rankBy === 'weight' ? 'text-emerald-700' : 'text-slate-700' }}">{{ number_format($cust->rank_total_weight ?? 0, 1) }} kg</p>
+                            <p class="text-[10px] text-slate-400">Total Berat</p>
+                        </div>
+                        <div class="min-w-[105px]">
+                            <p class="text-xs font-bold {{ $rankBy === 'amount' ? 'text-emerald-700' : 'text-slate-800' }}">Rp {{ number_format($cust->rank_total_amount ?? 0, 0, ',', '.') }}</p>
+                            <p class="text-[10px] text-slate-400">Total Belanja</p>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @endif
+</div>
 @endsection
 
 @push('scripts')

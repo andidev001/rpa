@@ -5,11 +5,90 @@
 @section('page_subtitle', 'Kelola data pembeli, restoran, pasar, katering, dan distributor')
 
 @section('content')
+<!-- Peringkat Top 3 Pelanggan -->
+<div class="space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h2 class="text-sm font-semibold text-slate-800">Peringkat Pelanggan Terbaik</h2>
+            <p class="text-[11px] text-slate-400">Urutkan berdasarkan total belanja, frekuensi transaksi, atau berat pembelian</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-xl bg-slate-100/90 p-0.5 text-[11px] font-medium">
+                @foreach(['amount' => 'Terbesar (Rp)', 'frequency' => 'Tersering Beli', 'weight' => 'Terberat (kg)'] as $k => $lbl)
+                    <a href="{{ route('customers.index', ['rank_by' => $k, 'rank_period' => $rankPeriod]) }}" data-spa
+                       class="px-2.5 py-1 rounded-lg transition-all {{ $rankBy === $k ? 'bg-white text-slate-800 shadow-xs font-semibold' : 'text-slate-500 hover:text-slate-700' }}">
+                        {{ $lbl }}
+                    </a>
+                @endforeach
+            </div>
+            <div class="inline-flex rounded-xl bg-slate-100/90 p-0.5 text-[11px] font-medium">
+                @foreach(['all' => 'Semua', 'month' => 'Bulan Ini', 'year' => 'Tahun Ini'] as $p => $lbl)
+                    <a href="{{ route('customers.index', ['rank_by' => $rankBy, 'rank_period' => $p]) }}" data-spa
+                       class="px-2.5 py-1 rounded-lg transition-all {{ $rankPeriod === $p ? 'bg-white text-emerald-700 shadow-xs font-semibold' : 'text-slate-500 hover:text-slate-700' }}">
+                        {{ $lbl }}
+                    </a>
+                @endforeach
+            </div>
+        </div>
+    </div>
+
+    @if($topCustomers->isNotEmpty())
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            @foreach($topCustomers as $idx => $top)
+                @php
+                    $rank = $idx + 1;
+                    $cardStyle = match($rank) {
+                        1 => 'border-amber-200/80 bg-gradient-to-br from-[#FFFDF5] to-[#FEF7E0]',
+                        2 => 'border-slate-200/90 bg-gradient-to-br from-white to-slate-50/90',
+                        default => 'border-orange-200/70 bg-gradient-to-br from-[#FFFBF7] to-[#FEF2E8]',
+                    };
+                    $pillStyle = match($rank) {
+                        1 => 'bg-amber-100 text-amber-800',
+                        2 => 'bg-slate-200 text-slate-700',
+                        default => 'bg-orange-100 text-orange-800',
+                    };
+                    $rankTitle = match($rank) {
+                        1 => 'Peringkat #1 · Pelanggan Terbaik',
+                        2 => 'Peringkat #2',
+                        default => 'Peringkat #3',
+                    };
+                @endphp
+                <div class="rounded-2xl border p-4 shadow-soft {{ $cardStyle }}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="badge-soft font-bold {{ $pillStyle }}">{{ $rankTitle }}</span>
+                        <span class="text-[10px] font-semibold uppercase text-slate-400">{{ ucfirst($top->type) }}</span>
+                    </div>
+                    <p class="mt-2.5 text-sm font-bold text-slate-800 truncate">{{ $top->name }}</p>
+                    <p class="text-[11px] font-mono text-slate-400">{{ $top->code }}</p>
+                    <div class="mt-3 pt-3 border-t border-slate-200/60 grid grid-cols-3 gap-2 text-xs">
+                        <div>
+                            <span class="text-[10px] text-slate-400 block">Transaksi</span>
+                            <span class="font-bold {{ $rankBy === 'frequency' ? 'text-sky-700' : 'text-slate-700' }}">{{ number_format($top->rank_orders_count) }}x</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-slate-400 block">Berat</span>
+                            <span class="font-bold {{ $rankBy === 'weight' ? 'text-emerald-700' : 'text-slate-700' }}">{{ number_format($top->rank_total_weight ?? 0, 1) }} kg</span>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[10px] text-slate-400 block">Belanja</span>
+                            <span class="font-bold {{ $rankBy === 'amount' ? 'text-emerald-700' : 'text-slate-800' }}">Rp {{ number_format($top->rank_total_amount ?? 0, 0, ',', '.') }}</span>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @else
+        <div class="card-soft px-5 py-5 text-center text-xs text-slate-400">
+            Belum ada transaksi pelanggan pada periode yang dipilih.
+        </div>
+    @endif
+</div>
+
 <div class="card-soft overflow-hidden">
     <div class="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h3 class="text-sm font-semibold text-slate-800">Daftar Pembeli & Distributor</h3>
-            <p class="text-xs text-slate-400">Server-side Yajra DataTables</p>
+            <p class="text-xs text-slate-400">Dilengkapi badge peringkat sesuai filter di atas</p>
         </div>
         <button type="button" onclick="openModal('modal-customer')" class="btn-primary text-xs">
             + Tambah Pelanggan
@@ -18,7 +97,7 @@
 
     <div class="overflow-x-auto">
         <table class="yajra-dt w-full"
-               data-dt-url="{{ route('dt.customers') }}"
+               data-dt-url="{{ route('dt.customers', ['rank_by' => $rankBy, 'rank_period' => $rankPeriod]) }}"
                data-dt-columns='[
                    {"data":"name","name":"name"},
                    {"data":"type","name":"type"},

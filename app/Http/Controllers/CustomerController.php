@@ -7,15 +7,13 @@ use Illuminate\Http\Request;
 
 class CustomerController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $customers = Customer::withCount('salesOrders')
-            ->withSum('salesOrders', 'total_amount')
-            ->withSum('salesOrders', 'paid_amount')
-            ->latest()
-            ->get();
+        $rankBy = in_array($request->get('rank_by'), ['amount', 'frequency', 'weight'], true) ? $request->get('rank_by') : 'amount';
+        $rankPeriod = in_array($request->get('rank_period'), ['all', 'month', 'year'], true) ? $request->get('rank_period') : 'all';
+        $topCustomers = Customer::topRanked($rankBy, $rankPeriod, 3);
 
-        return view('modules.customers.index', compact('customers'));
+        return view('modules.customers.index', compact('topCustomers', 'rankBy', 'rankPeriod'));
     }
 
     public function store(Request $request)

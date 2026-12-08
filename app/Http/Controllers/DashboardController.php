@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CleaningProcessing;
+use App\Models\Customer;
 use App\Models\Delivery;
 use App\Models\LiveBirdPurchase;
 use App\Models\OperationalCost;
@@ -12,10 +13,11 @@ use App\Models\SlaughterProcess;
 use App\Models\Stock;
 use App\Models\StorageLocation;
 use App\Models\WeighingInspection;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $totalBirdsReceived = (int) LiveBirdPurchase::sum('bird_count');
         $totalLiveWeightKg = (float) LiveBirdPurchase::sum('total_weight_kg');
@@ -98,6 +100,10 @@ class DashboardController extends Controller
             }
         }
 
+        $rankBy = in_array($request->get('rank_by'), ['amount', 'frequency', 'weight'], true) ? $request->get('rank_by') : 'amount';
+        $rankPeriod = in_array($request->get('rank_period'), ['all', 'month', 'year'], true) ? $request->get('rank_period') : 'all';
+        $topCustomers = Customer::topRanked($rankBy, $rankPeriod, 5);
+
         return view('dashboard', compact(
             'totalBirdsReceived',
             'totalLiveWeightKg',
@@ -121,7 +127,10 @@ class DashboardController extends Controller
             'chartSales',
             'chartPurchases',
             'stockChartLabels',
-            'stockChartValues'
+            'stockChartValues',
+            'topCustomers',
+            'rankBy',
+            'rankPeriod'
         ));
     }
 }
