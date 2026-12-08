@@ -306,7 +306,7 @@ class BackupRestoreController extends Controller
         return DataTables::of($rows)
             ->editColumn('filename', fn ($r) => '<span class="font-mono font-semibold text-slate-800">' . e($r['filename']) . '</span>')
             ->addColumn('action', function ($r) {
-                $dlUrl = route('settings.backup.download', ['filename' => $r['filename']]);
+                $dlUrl = route('settings.backup.download-safe', ['f' => base64_encode($r['filename'])]);
                 $restoreUrl = route('settings.backup.restore-file', ['filename' => $r['filename']]);
                 $delUrl = route('settings.backup.destroy', ['filename' => $r['filename']]);
 
@@ -362,6 +362,15 @@ class BackupRestoreController extends Controller
         }
     }
 
+    public function downloadByQuery(Request $request)
+    {
+        $encoded = (string) $request->query('f', '');
+        $decoded = base64_decode($encoded, true);
+        abort_unless($decoded !== false && $decoded !== '', 404);
+
+        return $this->download($decoded);
+    }
+
     public function download(string $filename)
     {
         @set_time_limit(0);
@@ -373,17 +382,69 @@ class BackupRestoreController extends Controller
 
         abort_unless(file_exists($path) && $validExt, 404);
 
-        // Bersihkan output buffer aktif agar tidak memicu ERR_HTTP2_PROTOCOL_ERROR di cPanel / LiteSpeed / Apache HTTP/2
         while (ob_get_level() > 0) {
             @ob_end_clean();
         }
 
-        // BinaryFileResponse (stream hemat RAM bawaan Symfony/Laravel, aman di cPanel HTTP/2, aaPanel Nginx, dan lokal)
+        // Bungkus ke .zip agar bebas dari blokir WAF/ModSecurity (.sql) & ERR_HTTP2_PROTOCOL_ERROR di cPanel/LiteSpeed
+        if (class_exists(\ZipArchive::class)) {
+            $zipName = $safe . '.zip';
+            $zipPath = $this->chunkDir() . DIRECTORY_SEPARATOR . 'dl_' . uniqid() . '.zip';
+            $zip = new \ZipArchive();
+            if ($zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true) {
+                $zip->addFile($path, $safe);
+                $zip->close();
+
+                return response()->download($zipPath, $zipName, [
+                    'Content-Type' => 'application/zip',
+                    'Cache-Control' => 'no-store, no-cache, must-revalidate',
+                ])->deleteFileAfterSend(true);
+            }
+        }
+
         return response()->download($path, $safe, [
             'Content-Type' => 'application/octet-stream',
             'Cache-Control' => 'no-store, no-cache, must-revalidate, no-transform',
-            'X-Accel-Buffering' => 'no',
         ]);
+    }
+
+    /**
+     * Jika file upload berbentuk .zip (hasil download backup), otomatis ekstrak file .sql / .sqlite di dalamnya.
+     */
+    private function extractIfZip(string $filePath): array
+    {
+        $magic = (string) @file_get_contents($filePath, false, null, 0, 4);
+        if ($magic !== "PK\x03\x04" || !class_exists(\ZipArchive::class)) {
+            return [$filePath, null];
+        }
+
+        $zip = new \ZipArchive();
+        if ($zip->open($filePath) !== true) {
+            return [$filePath, null];
+        }
+
+        $ext = $this->backupExt();
+        $extractedPath = null;
+
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $entryName = $zip->getNameIndex($i);
+            if ($entryName && str_ends_with(strtolower($entryName), $ext)) {
+                $stream = $zip->getStream($entryName);
+                if ($stream) {
+                    $extractedPath = $this->chunkDir() . DIRECTORY_SEPARATOR . 'unzip_' . uniqid() . $ext;
+                    $out = @fopen($extractedPath, 'wb');
+                    if ($out) {
+                        stream_copy_to_stream($stream, $out);
+                        fclose($out);
+                    }
+                    fclose($stream);
+                    break;
+                }
+            }
+        }
+        $zip->close();
+
+        return $extractedPath ? [$extractedPath, $extractedPath] : [$filePath, null];
     }
 
     public function restoreFromFile(Request $request, string $filename)
@@ -445,14 +506,18 @@ class BackupRestoreController extends Controller
                 ]);
             }
 
-            $validationError = $this->validateUploadedBackup($tempFile);
+            [$restoreSource, $tempExtracted] = $this->extractIfZip($tempFile);
+
+            $validationError = $this->validateUploadedBackup($restoreSource);
             if ($validationError !== null) {
                 @unlink($tempFile);
+                if ($tempExtracted) @unlink($tempExtracted);
                 return response()->json(['message' => $validationError], 422);
             }
 
-            $response = $this->performRestore($request, $tempFile, $this->sanitizeFilename($validated['original_name']));
+            $response = $this->performRestore($request, $restoreSource, $this->sanitizeFilename($validated['original_name']));
             @unlink($tempFile);
+            if ($tempExtracted) @unlink($tempExtracted);
 
             return $response;
         } catch (\Throwable $e) {
@@ -474,13 +539,18 @@ class BackupRestoreController extends Controller
 
         $file = $request->file('backup_file');
         $tempPath = $file->getRealPath();
+        [$restoreSource, $tempExtracted] = $this->extractIfZip($tempPath);
 
-        $validationError = $this->validateUploadedBackup($tempPath);
+        $validationError = $this->validateUploadedBackup($restoreSource);
         if ($validationError !== null) {
+            if ($tempExtracted) @unlink($tempExtracted);
             return response()->json(['message' => $validationError], 422);
         }
 
-        return $this->performRestore($request, $tempPath, $file->getClientOriginalName());
+        $resp = $this->performRestore($request, $restoreSource, $file->getClientOriginalName());
+        if ($tempExtracted) @unlink($tempExtracted);
+
+        return $resp;
     }
 
     public function destroy(Request $request, string $filename)

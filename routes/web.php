@@ -196,6 +196,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/pengaturan/backup', [BackupRestoreController::class, 'index'])->name('settings.backup');
         Route::post('/pengaturan/backup/create', [BackupRestoreController::class, 'create'])->name('settings.backup.create');
+        Route::get('/pengaturan/backup/unduh', [BackupRestoreController::class, 'downloadByQuery'])->name('settings.backup.download-safe');
         Route::get('/pengaturan/backup/download/{filename}', [BackupRestoreController::class, 'download'])->name('settings.backup.download');
         Route::post('/pengaturan/backup/restore-file/{filename}', [BackupRestoreController::class, 'restoreFromFile'])->name('settings.backup.restore-file');
         Route::post('/pengaturan/backup/restore-chunk', [BackupRestoreController::class, 'restoreChunk'])->name('settings.backup.restore-chunk');

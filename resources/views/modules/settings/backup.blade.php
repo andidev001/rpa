@@ -76,8 +76,8 @@
                 <strong>Aman untuk Data Besar:</strong> File dipecah otomatis per 1 MB agar tidak memicu error Nginx (413/504) atau blank. Sistem juga membuat backup pengaman otomatis (<code>pre_restore_*{{ $backupExt }}</code>) sebelum restore.
             </div>
             <div>
-                <label class="label-soft">Pilih File Backup ({{ $backupExt }})</label>
-                <input type="file" id="restore_file_input" accept="{{ $backupExt === '.sql' ? '.sql' : '.sqlite,.db' }}" required
+                <label class="label-soft">Pilih File Backup ({{ $backupExt }} atau .zip)</label>
+                <input type="file" id="restore_file_input" accept="{{ $backupExt === '.sql' ? '.sql,.zip' : '.sqlite,.db,.zip' }}" required
                        class="block w-full text-xs text-slate-500 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-slate-200 file:text-xs file:font-medium file:bg-slate-50 file:text-slate-700 hover:file:bg-slate-100 cursor-pointer">
             </div>
 
