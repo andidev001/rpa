@@ -139,6 +139,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan/bulanan', [PeriodicReportController::class, 'bulanan'])->name('reports.bulanan');
         Route::get('/laporan/tahunan', [PeriodicReportController::class, 'tahunan'])->name('reports.tahunan');
 
+        Route::get('/pdf/invoice/{sale}', [PdfController::class, 'invoice'])->name('pdf.invoice');
         Route::get('/pdf/laporan', [PdfController::class, 'report'])->name('pdf.report');
         Route::get('/pdf/keuangan', [PdfController::class, 'finance'])->name('pdf.finance');
 

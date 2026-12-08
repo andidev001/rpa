@@ -45,7 +45,8 @@
                    {"data":"total_amount","name":"total_amount","searchable":false},
                    {"data":"paid_amount","name":"paid_amount","searchable":false},
                    {"data":"remaining","name":"remaining","orderable":false,"searchable":false},
-                   {"data":"payment_status","name":"payment_status"}
+                   {"data":"payment_status","name":"payment_status"},
+                   {"data":"action","name":"action","orderable":false,"searchable":false}
                ]'>
             <thead>
                 <tr>
@@ -54,6 +55,7 @@
                     <th>Sudah Bayar</th>
                     <th>Sisa Piutang</th>
                     <th>Status</th>
+                    <th class="text-right">Aksi</th>
                 </tr>
             </thead>
         </table>

@@ -46,11 +46,14 @@ class SettingsController extends Controller
             'app_tagline' => 'nullable|string|max:120',
             'company_phone' => 'nullable|string|max:40',
             'company_address' => 'nullable|string|max:255',
+            'company_bank_name' => 'nullable|string|max:60',
+            'company_bank_account' => 'nullable|string|max:60',
+            'company_bank_holder' => 'nullable|string|max:100',
             'app_logo' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:2048',
             'remove_logo' => 'nullable|boolean',
         ]);
 
-        foreach (['app_name', 'app_tagline', 'company_phone', 'company_address'] as $k) {
+        foreach (['app_name', 'app_tagline', 'company_phone', 'company_address', 'company_bank_name', 'company_bank_account', 'company_bank_holder'] as $k) {
             AppSetting::setValue($k, $validated[$k] ?? null);
         }
 

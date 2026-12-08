@@ -51,6 +51,19 @@
                 <span class="text-xs text-slate-400 font-medium shrink-0">Alamat Perusahaan</span>
                 <span class="text-xs font-medium text-slate-700 sm:text-right max-w-sm leading-relaxed">{{ $settings['company_address'] ?: '-' }}</span>
             </div>
+            <div class="px-6 py-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                <span class="text-xs text-slate-400 font-medium shrink-0">Rekening Pembayaran (Invoice)</span>
+                <div class="text-xs font-medium text-slate-700 sm:text-right">
+                    @if(!empty($settings['company_bank_account']))
+                        <p class="font-semibold text-slate-800">{{ $settings['company_bank_name'] ?: 'Bank' }} · <span class="font-mono">{{ $settings['company_bank_account'] }}</span></p>
+                        @if(!empty($settings['company_bank_holder']))
+                            <p class="text-[11px] text-slate-400">a.n. {{ $settings['company_bank_holder'] }}</p>
+                        @endif
+                    @else
+                        <span class="text-slate-400">Belum diatur</span>
+                    @endif
+                </div>
+            </div>
         </div>
     </div>
 
@@ -84,25 +97,34 @@
             </div>
         </div>
 
-        <!-- Preview 2: Kop Surat Jalan -->
+        <!-- Preview 2: Kop Surat Jalan & Invoice -->
         <div class="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3.5 space-y-2">
-            <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Kop Surat Jalan</p>
-            <div class="rounded-lg bg-white border border-slate-200/70 p-3.5">
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Kop Invoice & Surat Jalan</p>
+            <div class="rounded-lg bg-white border border-slate-200/70 p-3.5 space-y-2">
                 <div class="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
                     <div class="min-w-0">
-                        <p class="text-[11px] font-bold text-slate-800 tracking-tight">SURAT JALAN PENGIRIMAN</p>
+                        <p class="text-[11px] font-bold text-slate-800 tracking-tight">INVOICE / SURAT JALAN</p>
                         <p class="text-[10px] text-slate-600 mt-0.5">{{ $settings['app_name'] }} — {{ $settings['app_tagline'] ?: 'Rumah Potong Ayam' }}</p>
                         <p class="text-[10px] text-slate-400 mt-0.5 truncate">
                             {{ $settings['company_address'] ?: '-' }} {{ !empty($settings['company_phone']) ? '· ' . $settings['company_phone'] : '' }}
                         </p>
                     </div>
-                    <span class="text-[10px] font-mono text-slate-400 shrink-0">SJ-XXXX</span>
+                    <span class="text-[10px] font-mono text-slate-400 shrink-0">INV-XXXX</span>
+                </div>
+                <div class="rounded-md bg-amber-50/60 border border-amber-100 px-2.5 py-1.5 text-[10px] text-slate-600">
+                    <span class="font-semibold text-amber-800">Transfer Pembayaran:</span>
+                    @if(!empty($settings['company_bank_account']))
+                        {{ $settings['company_bank_name'] ?: 'Bank' }} <span class="font-mono font-semibold">{{ $settings['company_bank_account'] }}</span>
+                        {{ !empty($settings['company_bank_holder']) ? 'a.n. ' . $settings['company_bank_holder'] : '' }}
+                    @else
+                        <span class="text-slate-400 italic">Isi no. rekening di Edit Identitas</span>
+                    @endif
                 </div>
             </div>
         </div>
 
         <p class="text-[11px] text-slate-400 leading-relaxed">
-            Setiap perubahan yang disimpan melalui modal <strong>Edit Identitas</strong> akan langsung diterapkan pada sidebar, judul tab browser, halaman login, dan cetakan surat jalan.
+            Setiap perubahan yang disimpan melalui modal <strong>Edit Identitas</strong> akan langsung diterapkan pada sidebar, judul tab browser, halaman login, cetakan <strong>Invoice</strong>, dan <strong>Surat Jalan</strong>.
         </p>
     </div>
 </div>
@@ -156,6 +178,23 @@
             <div>
                 <label class="label-soft">Alamat Perusahaan</label>
                 <textarea name="company_address" rows="2" class="input-soft">{{ $settings['company_address'] }}</textarea>
+            </div>
+            <div class="rounded-xl border border-amber-100 bg-amber-50/40 p-3.5 space-y-3">
+                <p class="text-xs font-semibold text-amber-800">Rekening Pembayaran (Tampil di Invoice)</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="label-soft">Nama Bank</label>
+                        <input type="text" name="company_bank_name" value="{{ $settings['company_bank_name'] ?? '' }}" placeholder="Contoh: BCA / BRI / Mandiri" class="input-soft text-xs">
+                    </div>
+                    <div>
+                        <label class="label-soft">No. Rekening</label>
+                        <input type="text" name="company_bank_account" value="{{ $settings['company_bank_account'] ?? '' }}" placeholder="Contoh: 1234567890" class="input-soft text-xs font-mono">
+                    </div>
+                </div>
+                <div>
+                    <label class="label-soft">Atas Nama Rekening</label>
+                    <input type="text" name="company_bank_holder" value="{{ $settings['company_bank_holder'] ?? '' }}" placeholder="Contoh: PT. Ratu Ayam Nusantara" class="input-soft text-xs">
+                </div>
             </div>
             <div class="flex items-center justify-end gap-2 pt-2">
                 <button type="button" onclick="closeModal('modal-edit-app')" class="btn-soft-sky text-xs">Batal</button>

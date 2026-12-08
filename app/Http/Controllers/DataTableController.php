@@ -50,6 +50,12 @@ class DataTableController extends Controller
         return '<button type="button" onclick="openPdfModal(\'' . e($url) . '\', \'' . e($title) . '\')" title="' . e($title) . '" aria-label="' . e($title) . '" class="icon-btn icon-btn-emerald">' . $icon . '</button>';
     }
 
+    private function invoiceBtn(string $url, string $title = 'Cetak Invoice'): string
+    {
+        $icon = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>';
+        return '<button type="button" onclick="openPdfModal(\'' . e($url) . '\', \'' . e($title) . '\')" title="' . e($title) . '" aria-label="' . e($title) . '" class="icon-btn icon-btn-amber">' . $icon . '</button>';
+    }
+
     public function suppliers()
     {
         $query = Supplier::withCount('purchases')
@@ -319,6 +325,7 @@ class DataTableController extends Controller
                 ? '<span class="badge-soft bg-sky-50 text-sky-700">' . ucfirst($o->delivery->status) . '</span>'
                 : '-')
             ->addColumn('action', function ($o) {
+                $invoice = $this->invoiceBtn(route('pdf.invoice', $o), 'Invoice — ' . $o->order_number);
                 $print = $this->printBtn(route('pdf.delivery-note', $o), 'Surat Jalan — ' . ($o->delivery->delivery_number ?? $o->order_number));
                 $edit = $this->editBtn('editSale', route('sales.update', $o), [
                     'order_number' => $o->order_number,
@@ -329,7 +336,7 @@ class DataTableController extends Controller
                     'notes' => $o->notes,
                 ]);
                 $del = $this->deleteBtn(route('sales.destroy', $o), 'Hapus Pesanan?', 'Pesanan ' . $o->order_number . ' akan dihapus dan stok dikembalikan.', true);
-                return '<div class="flex items-center justify-end gap-1.5">' . $print . $edit . $del . '</div>';
+                return '<div class="flex items-center justify-end gap-1.5">' . $invoice . $print . $edit . $del . '</div>';
             })
             ->rawColumns(['order_number', 'customer_name', 'total_amount', 'payment_status', 'delivery_col', 'action'])
             ->make(true);
@@ -345,7 +352,8 @@ class DataTableController extends Controller
             ->editColumn('paid_amount', fn ($o) => '<span class="text-emerald-700">Rp ' . number_format($o->paid_amount, 0, ',', '.') . '</span>')
             ->addColumn('remaining', fn ($o) => '<strong class="text-amber-800">Rp ' . number_format($o->remaining_amount, 0, ',', '.') . '</strong>')
             ->editColumn('payment_status', fn ($o) => '<span class="badge-soft bg-amber-50 text-amber-800">' . strtoupper(str_replace('_', ' ', $o->payment_status)) . '</span>')
-            ->rawColumns(['order_number', 'paid_amount', 'remaining', 'payment_status'])
+            ->addColumn('action', fn ($o) => '<div class="flex items-center justify-end gap-1.5">' . $this->invoiceBtn(route('pdf.invoice', $o), 'Invoice — ' . $o->order_number) . '</div>')
+            ->rawColumns(['order_number', 'paid_amount', 'remaining', 'payment_status', 'action'])
             ->make(true);
     }
 
@@ -359,6 +367,7 @@ class DataTableController extends Controller
             ->editColumn('method', fn ($p) => '<span class="badge-soft ' . ($p->method === 'tunai' ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700') . '">' . strtoupper($p->method) . '</span>')
             ->editColumn('amount', fn ($p) => '<strong class="text-emerald-700">Rp ' . number_format($p->amount, 0, ',', '.') . '</strong>')
             ->addColumn('action', function ($p) {
+                $invoice = $this->invoiceBtn(route('pdf.invoice', $p->salesOrder), 'Invoice — ' . $p->salesOrder->order_number);
                 $edit = $this->editBtn('editPayment', route('cashier.update-payment', $p), [
                     'order_number' => $p->salesOrder->order_number,
                     'payment_date' => $p->payment_date->format('Y-m-d'),
@@ -368,7 +377,7 @@ class DataTableController extends Controller
                     'notes' => $p->notes,
                 ]);
                 $del = $this->deleteBtn(route('cashier.destroy-payment', $p), 'Hapus Pembayaran?', 'Saldo piutang pesanan akan dihitung ulang.', true);
-                return '<div class="flex items-center justify-end gap-1.5">' . $edit . $del . '</div>';
+                return '<div class="flex items-center justify-end gap-1.5">' . $invoice . $edit . $del . '</div>';
             })
             ->rawColumns(['order_info', 'method', 'amount', 'action'])
             ->make(true);

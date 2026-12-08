@@ -56,6 +56,22 @@ class PdfController extends Controller
         return $request->boolean('download') ? $pdf->download($filename) : $pdf->stream($filename);
     }
 
+    public function invoice(Request $request, SalesOrder $sale)
+    {
+        $sale->load(['customer', 'items.product', 'items.storageLocation', 'delivery', 'payments']);
+        $brand = $this->getBranding();
+
+        $pdf = Pdf::loadView('pdf.invoice', [
+            'sale' => $sale,
+            'settings' => $brand['settings'],
+            'logoBase64' => $brand['logoBase64'],
+        ])->setPaper('a4', 'portrait');
+
+        $filename = 'Invoice-' . $sale->order_number . '.pdf';
+
+        return $request->boolean('download') ? $pdf->download($filename) : $pdf->stream($filename);
+    }
+
     public function report(Request $request)
     {
         $period = $request->get('period', 'bulanan');

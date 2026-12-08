@@ -33,6 +33,9 @@ class AppSetting extends Model
             'app_logo' => null,
             'company_phone' => '021-8890-1234',
             'company_address' => 'Jl. Raya Industri Unggas No. 10, Bekasi',
+            'company_bank_name' => '',
+            'company_bank_account' => '',
+            'company_bank_holder' => '',
         ];
 
         if (!Schema::hasTable('app_settings')) {

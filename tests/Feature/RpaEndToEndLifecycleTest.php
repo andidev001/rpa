@@ -206,13 +206,21 @@ class RpaEndToEndLifecycleTest extends TestCase
             ->assertStatus(200)
             ->assertHeader('content-type', 'application/pdf');
 
-        // Pengaturan: Update Nama Aplikasi
+        // Pengaturan: Update Nama Aplikasi & No. Rekening
         $this->actingAs($user)->putJson('/pengaturan/aplikasi', [
             'app_name' => 'RPA Test Verify',
             'app_tagline' => 'Halal & Higienis',
             'company_phone' => '021-123456',
             'company_address' => 'Bekasi',
+            'company_bank_name' => 'BCA',
+            'company_bank_account' => '1234567890',
+            'company_bank_holder' => 'PT RPA Test Verify',
         ])->assertStatus(200)->assertJsonPath('settings.app_name', 'RPA Test Verify');
+
+        // PDF Invoice (dengan info no. rekening)
+        $this->actingAs($user)->get("/pdf/invoice/{$order->id}")
+            ->assertStatus(200)
+            ->assertHeader('content-type', 'application/pdf');
 
         // Yajra Search test (ensure no SQL errors on searchable relationship columns)
         $this->actingAs($user)
