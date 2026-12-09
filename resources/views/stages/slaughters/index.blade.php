@@ -62,16 +62,24 @@
             <form action="{{ route('slaughters.store') }}" method="POST" data-ajax-form data-reload-spa="true" class="space-y-4">
                 @csrf
                 <div>
-                    <label class="label-soft">Pilih Batch (Siap Potong)</label>
+                    <label class="label-soft">Pilih Batch (Masih Ada Sisa Ayam Hidup)</label>
                     <select name="live_bird_purchase_id" id="sl_batch" required class="input-soft" onchange="fillSlaughter()">
                         @foreach($pendingBatches as $batch)
+                            @php
+                                $healthy = (int) ($batch->weighingInspection->healthy_bird_count ?? $batch->bird_count);
+                                $rem = $batch->remaining_live_birds;
+                                $baseW = (float) ($batch->weighingInspection->reweighed_kg ?? $batch->total_weight_kg);
+                                $avgW = $healthy > 0 ? ($baseW / $healthy) : 1.8;
+                            @endphp
                             <option value="{{ $batch->id }}"
-                                    data-birds="{{ $batch->weighingInspection->healthy_bird_count ?? $batch->bird_count }}"
-                                    data-est="{{ round(($batch->weighingInspection->reweighed_kg ?? $batch->total_weight_kg) * 0.76, 1) }}">
-                                {{ $batch->batch_code }} — {{ $batch->weighingInspection->healthy_bird_count ?? $batch->bird_count }} ekor layak
+                                    data-birds="{{ $rem }}"
+                                    data-avg="{{ round($avgW, 3) }}"
+                                    data-est="{{ round($rem * $avgW * 0.76, 1) }}">
+                                {{ $batch->batch_code }} — Sisa {{ number_format($rem) }} ekor (dari {{ number_format($healthy) }} ekor)
                             </option>
                         @endforeach
                     </select>
+                    <p class="text-[11px] text-slate-400 mt-1">Bisa dipotong sebagian (misal separuh hari ini, sisanya besok di tanggal berbeda).</p>
                 </div>
 
                 <div>
@@ -82,7 +90,7 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="label-soft">Jumlah Dipotong (ekor)</label>
-                        <input type="number" name="slaughtered_count" id="sl_count" min="1" required class="input-soft">
+                        <input type="number" name="slaughtered_count" id="sl_count" min="1" required class="input-soft" oninput="recalcSlaughterEst()">
                     </div>
                     <div>
                         <label class="label-soft">Gagal / Reject</label>
@@ -168,10 +176,22 @@
 <script>
 function fillSlaughter() {
     const sel = document.getElementById('sl_batch');
-    if (!sel) return;
+    if (!sel || !sel.options.length) return;
     const opt = sel.options[sel.selectedIndex];
-    document.getElementById('sl_count').value = opt.dataset.birds || '';
+    const cnt = document.getElementById('sl_count');
+    cnt.value = opt.dataset.birds || '';
+    cnt.max = opt.dataset.birds || '';
     document.getElementById('sl_est').value = opt.dataset.est || '';
+}
+
+function recalcSlaughterEst() {
+    const sel = document.getElementById('sl_batch');
+    const cnt = document.getElementById('sl_count');
+    const est = document.getElementById('sl_est');
+    if (!sel || !sel.options.length || !cnt || !est) return;
+    const avg = parseFloat(sel.options[sel.selectedIndex].dataset.avg || 1.8);
+    const qty = parseFloat(cnt.value || 0);
+    est.value = qty > 0 ? (qty * avg * 0.76).toFixed(1) : '';
 }
 fillSlaughter();
 

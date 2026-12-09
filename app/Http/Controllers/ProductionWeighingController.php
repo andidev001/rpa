@@ -6,6 +6,7 @@ use App\Models\LiveBirdPurchase;
 use App\Models\Product;
 use App\Models\ProductionOutput;
 use App\Models\ProductionWeighing;
+use App\Models\SlaughterProcess;
 use App\Models\Stock;
 use App\Models\StockMovement;
 use App\Models\StorageLocation;
@@ -17,25 +18,28 @@ class ProductionWeighingController extends Controller
 {
     public function index()
     {
-        $weighings = ProductionWeighing::with(['purchase.supplier', 'outputs.product', 'storageLocation'])
+        $weighings = ProductionWeighing::with(['purchase.supplier', 'slaughterProcess', 'outputs.product', 'storageLocation'])
             ->latest('weighed_at')
             ->get();
 
-        $pendingBatches = LiveBirdPurchase::with(['supplier', 'weighingInspection', 'cleaningProcessing'])
-            ->where('status', 'diolah')
-            ->orderBy('purchase_date')
+        // Sesi pemotongan yang sudah dibersihkan/diolah namun belum ditimbang hasil produksinya
+        $pendingSessions = SlaughterProcess::with(['purchase.supplier', 'purchase.weighingInspection', 'cleaningProcessing'])
+            ->has('cleaningProcessing')
+            ->doesntHave('productionWeighing')
+            ->orderBy('slaughter_date')
             ->get();
 
         $products = Product::orderBy('id')->get();
         $locations = StorageLocation::orderBy('name')->get();
 
-        return view('stages.production_weighings.index', compact('weighings', 'pendingBatches', 'products', 'locations'));
+        return view('stages.production_weighings.index', compact('weighings', 'pendingSessions', 'products', 'locations'));
     }
 
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'live_bird_purchase_id' => 'required|exists:live_bird_purchases,id|unique:production_weighings,live_bird_purchase_id',
+            'slaughter_process_id' => 'nullable|exists:slaughter_processes,id',
+            'live_bird_purchase_id' => 'nullable|exists:live_bird_purchases,id',
             'weighed_at' => 'required|date',
             'storage_location_id' => 'required|exists:storage_locations,id',
             'weighed_by' => 'required|string|max:100',
@@ -49,18 +53,47 @@ class ProductionWeighingController extends Controller
         $validOutputs = collect($validated['outputs'])->filter(fn ($row) => isset($row['weight_kg']) && (float) $row['weight_kg'] > 0);
 
         if ($validOutputs->isEmpty()) {
-            return back()->withInput()->withErrors(['outputs' => 'Masukkan minimal satu berat hasil produksi lebih dari 0 kg.']);
+            throw ValidationException::withMessages([
+                'outputs' => 'Masukkan minimal satu berat hasil produksi lebih dari 0 kg.',
+            ]);
         }
 
-        DB::transaction(function () use ($validated, $validOutputs) {
-            $purchase = LiveBirdPurchase::with('weighingInspection')->findOrFail($validated['live_bird_purchase_id']);
-            $baseWeight = (float) ($purchase->weighingInspection->reweighed_kg ?? $purchase->total_weight_kg);
+        if (!empty($validated['slaughter_process_id'])) {
+            $slaughter = SlaughterProcess::with(['purchase.weighingInspection', 'productionWeighing'])
+                ->findOrFail($validated['slaughter_process_id']);
+        } elseif (!empty($validated['live_bird_purchase_id'])) {
+            $slaughter = SlaughterProcess::with(['purchase.weighingInspection', 'productionWeighing'])
+                ->where('live_bird_purchase_id', $validated['live_bird_purchase_id'])
+                ->doesntHave('productionWeighing')
+                ->orderBy('slaughter_date')
+                ->first();
+            if (!$slaughter) {
+                throw ValidationException::withMessages([
+                    'live_bird_purchase_id' => 'Semua sesi pemotongan pada batch ini sudah ditimbang hasil produksinya.',
+                ]);
+            }
+        } else {
+            throw ValidationException::withMessages([
+                'slaughter_process_id' => 'Pilih sesi hasil olahan terlebih dahulu.',
+            ]);
+        }
+
+        if ($slaughter->productionWeighing) {
+            throw ValidationException::withMessages([
+                'slaughter_process_id' => 'Sesi pemotongan ini sudah ditimbang hasil produksinya.',
+            ]);
+        }
+
+        DB::transaction(function () use ($validated, $validOutputs, $slaughter) {
+            $purchase = $slaughter->purchase;
+            $baseWeight = $slaughter->proportional_live_weight_kg ?: (float) ($purchase->weighingInspection->reweighed_kg ?? $purchase->total_weight_kg);
             $totalOutputKg = round($validOutputs->sum(fn ($r) => (float) $r['weight_kg']), 2);
             $yieldPercent = $baseWeight > 0 ? round(($totalOutputKg / $baseWeight) * 100, 2) : 0;
             $wasteWeightKg = max(0, round($baseWeight - $totalOutputKg, 2));
 
             $weighing = ProductionWeighing::create([
                 'live_bird_purchase_id' => $purchase->id,
+                'slaughter_process_id' => $slaughter->id,
                 'weighed_at' => $validated['weighed_at'],
                 'total_output_kg' => $totalOutputKg,
                 'yield_percent' => $yieldPercent,
@@ -95,12 +128,12 @@ class ProductionWeighingController extends Controller
                     'quantity_kg' => $qty,
                     'reference_type' => 'ProductionWeighing',
                     'reference_id' => $weighing->id,
-                    'notes' => 'Otomatis dari produksi batch ' . $purchase->batch_code,
+                    'notes' => 'Otomatis dari produksi batch ' . $purchase->batch_code . ' (' . number_format($slaughter->slaughtered_count) . ' ekor)',
                     'moved_at' => $validated['weighed_at'],
                 ]);
             }
 
-            $purchase->update(['status' => 'selesai_produksi']);
+            $purchase->syncProductionStatus();
         });
 
         return $this->respondOk($request, 'Penimbangan hasil produksi berhasil disimpan dan stok gudang telah diperbarui otomatis.', 'production-weighings.index');
@@ -151,8 +184,11 @@ class ProductionWeighingController extends Controller
                     ->delete();
                 $weighing->outputs()->delete();
 
-                // Hitung ulang total bersih, rendemen, dan susut
-                $baseWeight = (float) ($purchase->weighingInspection->reweighed_kg ?? $purchase->total_weight_kg);
+                // Hitung ulang total bersih, rendemen, dan susut (proporsional terhadap sesi potong)
+                $weighing->load('slaughterProcess');
+                $baseWeight = $weighing->slaughterProcess
+                    ? $weighing->slaughterProcess->proportional_live_weight_kg
+                    : (float) ($purchase->weighingInspection->reweighed_kg ?? $purchase->total_weight_kg);
                 $totalOutputKg = round($validOutputs->sum(fn ($r) => (float) $r['weight_kg']), 2);
                 $yieldPercent = $baseWeight > 0 ? round(($totalOutputKg / $baseWeight) * 100, 2) : 0;
                 $wasteWeightKg = max(0, round($baseWeight - $totalOutputKg, 2));
@@ -224,9 +260,7 @@ class ProductionWeighingController extends Controller
             }
             $purchase = $weighing->purchase;
             $weighing->delete();
-            if ($purchase) {
-                $purchase->update(['status' => 'diolah']);
-            }
+            $purchase?->syncProductionStatus();
         });
 
         return $this->respondOk($request, 'Data hasil produksi dihapus dan stok telah disesuaikan kembali.');

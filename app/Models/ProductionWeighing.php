@@ -10,6 +10,7 @@ class ProductionWeighing extends Model
 {
     protected $fillable = [
         'live_bird_purchase_id',
+        'slaughter_process_id',
         'weighed_at',
         'total_output_kg',
         'yield_percent',
@@ -26,6 +27,11 @@ class ProductionWeighing extends Model
     public function purchase(): BelongsTo
     {
         return $this->belongsTo(LiveBirdPurchase::class, 'live_bird_purchase_id');
+    }
+
+    public function slaughterProcess(): BelongsTo
+    {
+        return $this->belongsTo(SlaughterProcess::class, 'slaughter_process_id');
     }
 
     public function storageLocation(): BelongsTo

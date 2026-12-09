@@ -8,7 +8,7 @@
 <div class="rounded-2xl bg-[#E8F8F0] border border-emerald-100 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
     <div>
         <h2 class="text-sm font-semibold text-slate-800">Penimbangan Hasil Produksi & Sinkronisasi Stok</h2>
-        <p class="text-xs text-slate-500">Batch siap timbang hasil: <strong>{{ $pendingBatches->count() }} batch</strong>.</p>
+        <p class="text-xs text-slate-500">Sesi siap timbang hasil: <strong>{{ $pendingSessions->count() }} sesi</strong>.</p>
     </div>
     <div class="flex items-center gap-2">
         <a href="{{ route('stocks.index') }}" data-spa class="btn-soft-emerald text-xs">Lihat Gudang / Stok →</a>
@@ -51,21 +51,21 @@
             <button type="button" onclick="closeModal('modal-production')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
         </div>
 
-        @if($pendingBatches->isEmpty())
+        @if($pendingSessions->isEmpty())
             <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-6 text-center">
-                <p class="text-xs text-slate-500">Tidak ada batch menunggu penimbangan hasil produksi.</p>
+                <p class="text-xs text-slate-500">Tidak ada sesi olahan yang menunggu penimbangan hasil produksi.</p>
                 <a href="{{ route('cleanings.index') }}" data-spa class="mt-2 inline-block text-xs font-semibold text-emerald-600 hover:underline">← Cek Pembersihan & Pengolahan</a>
             </div>
         @else
             <form action="{{ route('production-weighings.store') }}" method="POST" data-ajax-form data-reload-spa="true" class="space-y-4">
                 @csrf
                 <div>
-                    <label class="label-soft">Pilih Batch (Selesai Diolah)</label>
-                    <select name="live_bird_purchase_id" id="pw_batch" required class="input-soft" onchange="calcYieldPreview()">
-                        @foreach($pendingBatches as $batch)
-                            @php $baseW = $batch->weighingInspection->reweighed_kg ?? $batch->total_weight_kg; @endphp
-                            <option value="{{ $batch->id }}" data-base="{{ $baseW }}">
-                                {{ $batch->batch_code }} — Berat awal {{ number_format($baseW, 1) }} kg
+                    <label class="label-soft">Pilih Sesi Produksi (Selesai Diolah)</label>
+                    <select name="slaughter_process_id" id="pw_batch" required class="input-soft" onchange="calcYieldPreview()">
+                        @foreach($pendingSessions as $sess)
+                            @php $baseW = $sess->proportional_live_weight_kg; @endphp
+                            <option value="{{ $sess->id }}" data-base="{{ $baseW }}">
+                                {{ $sess->purchase->batch_code }} · Potong {{ $sess->slaughter_date->format('d M H:i') }} ({{ number_format($sess->slaughtered_count) }} ekor · Est. {{ number_format($baseW, 1) }} kg)
                             </option>
                         @endforeach
                     </select>

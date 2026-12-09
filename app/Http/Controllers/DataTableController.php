@@ -136,14 +136,22 @@ class DataTableController extends Controller
 
     public function purchases()
     {
-        $query = LiveBirdPurchase::with('supplier')->select('live_bird_purchases.*');
+        $query = LiveBirdPurchase::with(['supplier', 'weighingInspection', 'slaughterProcesses'])->select('live_bird_purchases.*');
 
         return DataTables::eloquent($query)
             ->editColumn('batch_code', fn ($p) => '<p class="font-mono font-semibold text-slate-800">' . e($p->batch_code) . '</p><p class="text-[11px] text-slate-400">' . $p->purchase_date->format('d M Y') . '</p>')
             ->addColumn('supplier_name', fn ($p) => '<p class="font-medium text-slate-700">' . e($p->supplier->name ?? '-') . '</p><p class="text-[11px] text-slate-400">Rata-rata ' . $p->avg_bird_weight . ' kg/ekor</p>')
             ->addColumn('qty_weight', fn ($p) => '<p class="font-semibold text-slate-800">' . number_format($p->bird_count) . ' ekor</p><p class="text-[11px] text-slate-400">' . number_format($p->total_weight_kg, 1) . ' kg</p>')
             ->editColumn('total_cost', fn ($p) => '<p class="font-semibold text-slate-800">Rp ' . number_format($p->total_cost, 0, ',', '.') . '</p><p class="text-[11px] text-slate-400">@ Rp ' . number_format($p->price_per_kg, 0, ',', '.') . '/kg</p>')
-            ->addColumn('status_col', fn ($p) => '<span class="badge-soft bg-sky-50 text-sky-700">' . e($p->status_label) . '</span><p class="text-[11px] text-slate-400 mt-0.5">' . ucfirst($p->chicken_condition) . ($p->doa_count > 0 ? ' · DOA: ' . $p->doa_count : '') . '</p>')
+            ->addColumn('status_col', function ($p) {
+                $sisa = $p->weighingInspection ? $p->remaining_live_birds : null;
+                $sisaTag = ($sisa !== null && $sisa > 0 && $p->total_slaughtered > 0)
+                    ? '<span class="block text-[10px] font-semibold text-amber-700 mt-0.5">Sisa hidup: ' . number_format($sisa) . ' ekor</span>'
+                    : '';
+                return '<span class="badge-soft bg-sky-50 text-sky-700">' . e($p->status_label) . '</span>'
+                    . $sisaTag
+                    . '<p class="text-[11px] text-slate-400 mt-0.5">' . ucfirst($p->chicken_condition) . ($p->doa_count > 0 ? ' · DOA: ' . $p->doa_count : '') . '</p>';
+            })
             ->addColumn('action', function ($p) {
                 $edit = $this->editBtn('editPurchase', route('purchases.update', $p), [
                     'batch_code' => $p->batch_code,
@@ -257,10 +265,13 @@ class DataTableController extends Controller
 
     public function productionWeighings()
     {
-        $query = ProductionWeighing::with(['purchase.supplier', 'purchase.weighingInspection', 'outputs.product'])->select('production_weighings.*');
+        $query = ProductionWeighing::with(['purchase.supplier', 'purchase.weighingInspection', 'slaughterProcess', 'outputs.product'])->select('production_weighings.*');
 
         return DataTables::eloquent($query)
-            ->addColumn('batch_info', fn ($pw) => '<p class="font-mono font-semibold text-slate-800">' . e($pw->purchase->batch_code) . '</p><p class="text-[11px] text-slate-400">' . $pw->weighed_at->format('d M Y, H:i') . ' · ' . e($pw->weighed_by) . '</p>')
+            ->addColumn('batch_info', function ($pw) {
+                $ekor = $pw->slaughterProcess ? ' · ' . number_format($pw->slaughterProcess->slaughtered_count) . ' ekor' : '';
+                return '<p class="font-mono font-semibold text-slate-800">' . e($pw->purchase->batch_code) . '<span class="font-sans text-[10px] font-medium text-sky-700">' . $ekor . '</span></p><p class="text-[11px] text-slate-400">' . $pw->weighed_at->format('d M Y, H:i') . ' · ' . e($pw->weighed_by) . '</p>';
+            })
             ->addColumn('breakdown', function ($pw) {
                 $chips = $pw->outputs->map(fn ($o) => '<span class="inline-block rounded-lg bg-slate-50 border border-slate-200/70 px-2 py-0.5 text-[11px] mr-1 mb-1">' . e($o->product->name) . ': <strong>' . number_format($o->weight_kg, 1) . 'kg</strong></span>')->implode('');
                 return '<div class="max-w-md">' . $chips . '</div>';
@@ -268,7 +279,9 @@ class DataTableController extends Controller
             ->editColumn('total_output_kg', fn ($pw) => '<strong class="text-emerald-700">' . number_format($pw->total_output_kg, 1) . ' kg</strong><span class="block text-[10px] text-slate-400">Susut: ' . number_format($pw->waste_weight_kg, 1) . ' kg</span>')
             ->editColumn('yield_percent', fn ($pw) => '<span class="badge-soft bg-emerald-50 text-emerald-700 font-bold">' . $pw->yield_percent . '%</span>')
             ->addColumn('action', function ($pw) {
-                $baseWeight = (float) ($pw->purchase->weighingInspection->reweighed_kg ?? $pw->purchase->total_weight_kg ?? 0);
+                $baseWeight = $pw->slaughterProcess
+                    ? $pw->slaughterProcess->proportional_live_weight_kg
+                    : (float) ($pw->purchase->weighingInspection->reweighed_kg ?? $pw->purchase->total_weight_kg ?? 0);
                 $edit = $this->editBtn('editProduction', route('production-weighings.update', $pw), [
                     'batch_code' => $pw->purchase->batch_code,
                     'base_weight_kg' => $baseWeight,

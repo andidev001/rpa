@@ -210,6 +210,128 @@ class RpaWorkflowTest extends TestCase
         $staffAdmin->delete();
     }
 
+    public function test_partial_batch_multi_session_slaughter_and_production(): void
+    {
+        $user = User::where('email', 'admin@rpa.test')->firstOrFail();
+        $supplier = \App\Models\Supplier::firstOrFail();
+        $product = \App\Models\Product::firstOrFail();
+        $location = \App\Models\StorageLocation::firstOrFail();
+
+        $batchCode = 'RPA-PART-' . now()->format('His');
+        $this->actingAs($user)->postJson('/pembelian', [
+            'batch_code' => $batchCode,
+            'purchase_date' => now()->toDateString(),
+            'supplier_id' => $supplier->id,
+            'bird_count' => 100,
+            'total_weight_kg' => 200,
+            'price_per_kg' => 20000,
+            'chicken_condition' => 'sehat',
+            'doa_count' => 0,
+        ])->assertStatus(200);
+
+        $purchase = \App\Models\LiveBirdPurchase::where('batch_code', $batchCode)->firstOrFail();
+
+        $this->actingAs($user)->postJson('/penimbangan-pemeriksaan', [
+            'live_bird_purchase_id' => $purchase->id,
+            'inspected_at' => now()->format('Y-m-d H:i:s'),
+            'reweighed_kg' => 200,
+            'healthy_bird_count' => 100,
+            'rejected_bird_count' => 0,
+            'health_status' => 'layak',
+            'inspector_name' => 'QC Partial',
+        ])->assertStatus(200);
+
+        // Sesi 1: Potong 60 ekor (sisa 40 ekor)
+        $this->actingAs($user)->postJson('/pemotongan', [
+            'live_bird_purchase_id' => $purchase->id,
+            'slaughter_date' => now()->subDay()->format('Y-m-d H:i:s'),
+            'slaughtered_count' => 60,
+            'failed_count' => 0,
+            'slaughterer_name' => 'Juleha Sesi 1',
+            'halal_verified' => 1,
+        ])->assertStatus(200);
+
+        $purchase->refresh();
+        $this->assertEquals(40, $purchase->remaining_live_birds);
+        $sl1 = $purchase->slaughterProcesses()->firstOrFail();
+
+        $this->actingAs($user)->postJson('/pembersihan-pengolahan', [
+            'slaughter_process_id' => $sl1->id,
+            'processed_at' => now()->subDay()->format('Y-m-d H:i:s'),
+            'feather_plucking_done' => 1,
+            'evisceration_done' => 1,
+            'washing_done' => 1,
+            'cutting_separation_done' => 1,
+            'hygiene_grade' => 'A',
+            'operator_name' => 'Tim 1',
+        ])->assertStatus(200);
+
+        $this->actingAs($user)->postJson('/penimbangan-produksi', [
+            'slaughter_process_id' => $sl1->id,
+            'weighed_at' => now()->subDay()->format('Y-m-d H:i:s'),
+            'storage_location_id' => $location->id,
+            'weighed_by' => 'Timbang 1',
+            'outputs' => [['product_id' => $product->id, 'storage_location_id' => $location->id, 'weight_kg' => 90]],
+        ])->assertStatus(200);
+
+        // Masih ada sisa 40 ekor -> belum selesai_produksi
+        $purchase->refresh();
+        $this->assertNotEquals('selesai_produksi', $purchase->status);
+
+        // Coba potong 50 ekor (> sisa 40) -> ditolak 422
+        $this->actingAs($user)->postJson('/pemotongan', [
+            'live_bird_purchase_id' => $purchase->id,
+            'slaughter_date' => now()->format('Y-m-d H:i:s'),
+            'slaughtered_count' => 50,
+            'failed_count' => 0,
+            'slaughterer_name' => 'Juleha Sesi 2',
+            'halal_verified' => 1,
+        ])->assertStatus(422);
+
+        // Sesi 2 (tanggal berbeda): Habiskan sisa 40 ekor
+        $this->actingAs($user)->postJson('/pemotongan', [
+            'live_bird_purchase_id' => $purchase->id,
+            'slaughter_date' => now()->format('Y-m-d H:i:s'),
+            'slaughtered_count' => 40,
+            'failed_count' => 0,
+            'slaughterer_name' => 'Juleha Sesi 2',
+            'halal_verified' => 1,
+        ])->assertStatus(200);
+
+        $purchase->refresh();
+        $this->assertEquals(0, $purchase->remaining_live_birds);
+        $sl2 = $purchase->slaughterProcesses()->where('id', '!=', $sl1->id)->firstOrFail();
+
+        $this->actingAs($user)->postJson('/pembersihan-pengolahan', [
+            'slaughter_process_id' => $sl2->id,
+            'processed_at' => now()->format('Y-m-d H:i:s'),
+            'feather_plucking_done' => 1,
+            'evisceration_done' => 1,
+            'washing_done' => 1,
+            'cutting_separation_done' => 1,
+            'hygiene_grade' => 'A',
+            'operator_name' => 'Tim 2',
+        ])->assertStatus(200);
+
+        $this->actingAs($user)->postJson('/penimbangan-produksi', [
+            'slaughter_process_id' => $sl2->id,
+            'weighed_at' => now()->format('Y-m-d H:i:s'),
+            'storage_location_id' => $location->id,
+            'weighed_by' => 'Timbang 2',
+            'outputs' => [['product_id' => $product->id, 'storage_location_id' => $location->id, 'weight_kg' => 60]],
+        ])->assertStatus(200);
+
+        // Sisa = 0 & kedua sesi sudah ditimbang -> otomatis selesai_produksi
+        $purchase->refresh();
+        $this->assertEquals('selesai_produksi', $purchase->status);
+
+        // Cleanup
+        foreach ($purchase->productionWeighings as $pw) {
+            $this->actingAs($user)->deleteJson("/penimbangan-produksi/{$pw->id}")->assertStatus(200);
+        }
+        $purchase->delete();
+    }
+
     public function test_all_16_yajra_server_side_endpoints_and_ajax_modal_submit(): void
     {
         $user = User::where('email', 'admin@rpa.test')->firstOrFail();

@@ -8,7 +8,7 @@
 <div class="rounded-2xl bg-[#EFF5FC] border border-sky-100 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
     <div>
         <h2 class="text-sm font-semibold text-slate-800">Pembersihan & Pengolahan Karkas</h2>
-        <p class="text-xs text-slate-500">Batch menunggu pengolahan: <strong>{{ $pendingBatches->count() }} batch</strong>.</p>
+        <p class="text-xs text-slate-500">Sesi pemotongan menunggu pengolahan: <strong>{{ $pendingSlaughters->count() }} sesi</strong>.</p>
     </div>
     <div class="flex items-center gap-2">
         <a href="{{ route('production-weighings.index') }}" data-spa class="btn-soft-emerald text-xs">Ke Hasil Produksi →</a>
@@ -51,19 +51,21 @@
             <button type="button" onclick="closeModal('modal-cleaning')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">✕</button>
         </div>
 
-        @if($pendingBatches->isEmpty())
+        @if($pendingSlaughters->isEmpty())
             <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-6 text-center">
-                <p class="text-xs text-slate-500">Tidak ada batch menunggu pengolahan.</p>
+                <p class="text-xs text-slate-500">Tidak ada sesi pemotongan yang menunggu pengolahan.</p>
                 <a href="{{ route('slaughters.index') }}" data-spa class="mt-2 inline-block text-xs font-semibold text-sky-600 hover:underline">← Cek Produksi (Pemotongan)</a>
             </div>
         @else
             <form action="{{ route('cleanings.store') }}" method="POST" data-ajax-form data-reload-spa="true" class="space-y-4">
                 @csrf
                 <div>
-                    <label class="label-soft">Pilih Batch (Selesai Potong)</label>
-                    <select name="live_bird_purchase_id" required class="input-soft">
-                        @foreach($pendingBatches as $batch)
-                            <option value="{{ $batch->id }}">{{ $batch->batch_code }} — {{ $batch->slaughterProcess->slaughtered_count ?? $batch->bird_count }} ekor</option>
+                    <label class="label-soft">Pilih Sesi Pemotongan (Selesai Potong)</label>
+                    <select name="slaughter_process_id" required class="input-soft">
+                        @foreach($pendingSlaughters as $sl)
+                            <option value="{{ $sl->id }}">
+                                {{ $sl->purchase->batch_code }} · Potong {{ $sl->slaughter_date->format('d M H:i') }} ({{ number_format($sl->slaughtered_count) }} ekor)
+                            </option>
                         @endforeach
                     </select>
                 </div>
